@@ -94,6 +94,65 @@ export default function ContactPage() {
               </button>
             </form>
           </div>
+
+          <div className="mt-8">
+            <h3 className="text-xl font-medium mb-6 text-primary">Frequently Asked Questions</h3>
+            <div className="space-y-4 max-w-2xl">
+              <details className="glass gold card" open>
+                <summary className="cursor-pointer font-bold py-3 px-4 rounded-xl text-primary transition-colors">
+                  Do you have wedding packages?
+                </summary>
+                <p className="muted" style={{ marginBottom: 0 }}>
+                  Yes — Silver (₹27,000), Gold (₹63,000) and Royal (₹85,000) starting prices for weddings, plus a Pre-Wedding Shoot package from ₹22,000. See the Packages page for full inclusions.
+                </p>
+              </details>
+
+              <details className="glass gold card">
+                <summary className="cursor-pointer font-bold py-3 px-4 rounded-xl text-primary transition-colors">
+                  How do I book Suraj Studio Mohandra?
+                </summary>
+                <p className="muted" style={{ marginBottom: 0 }}>
+                  Send an enquiry through the booking form or WhatsApp with your event date, location and the services you would like. We will check availability and discuss coverage and pricing.
+                </p>
+              </details>
+
+              <details className="glass gold card">
+                <summary className="cursor-pointer font-bold py-3 px-4 rounded-xl text-primary transition-colors">
+                  Do I need to pay an advance?
+                </summary>
+                <p className="muted" style={{ marginBottom: 0 }}>
+                  Ask us about payment terms before booking — we will share the advance and balance details for your event.
+                </p>
+              </details>
+
+              <details className="glass gold card">
+                <summary className="cursor-pointer font-bold py-3 px-4 rounded-xl text-primary transition-colors">
+                  When will I receive my photos and films?
+                </summary>
+                <p className="muted" style={{ marginBottom: 0 }}>
+                  Ask for an estimated delivery date for each item included in your booking. We will share expected timelines for edited photos, films and printed albums.
+                </p>
+              </details>
+
+              <details className="glass gold card">
+                <summary className="cursor-pointer font-bold py-3 px-4 rounded-xl text-primary transition-colors">
+                  Is a printed wedding album included?
+                </summary>
+                <p className="muted" style={{ marginBottom: 0 }}>
+                  We offer printed wedding albums and album design. Ask whether an album is included in your quote or can be added separately.
+                </p>
+              </details>
+
+              <details className="glass gold card">
+                <summary className="cursor-pointer font-bold py-3 px-4 rounded-xl text-primary transition-colors">
+                  Do you cover weddings outside Mohandra?
+                </summary>
+                <p className="muted" style={{ marginBottom: 0 }}>
+                  Share your venue and event dates so we can check whether we can cover your location.
+                </p>
+              </details>
+            </div>
+          </div>
         </div>
 
         <div className="mt-8 pt-8 border-t border-white/10 text-center">

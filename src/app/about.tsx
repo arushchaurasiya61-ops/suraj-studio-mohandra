@@ -34,42 +34,42 @@ export default function AboutPage() {
                   emotions, and the authentic spirit of your celebration.
                 </p>
               </div>
-            </div>
 
-            <div className="mt-8 pt-8 border-t border-white/10">
-              <h3 className="text-xl font-bold mb-4">Why Choose Us</h3>
-              <ul className="space-y-3 text-muted/60 text-sm">
-                <li className="flex items-start gap-3">
-                  <svg
-                    className="w-4 h-4 text-primary flex-shrink-0 mt-1"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                  >
-                    <path d="M9 12l2 2 4-4m6.2-2.5l2.5 2.5L15 12l-2-2L6.2 4.5" />
-                  </svg>
-                  <span>10+ Years of Experience</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <svg
-                    className="w-4 h-4 text-primary flex-shrink-0 mt-1"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                  >
-                    <path d="M9 12l2 2 4-4m6.2-2.5l2.5 2.5L15 12l-2-2L6.2 4.5" />
-                  </svg>
-                  <span>100% Client Satisfaction</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <svg
-                    className="w-4 h-4 text-primary flex-shrink-0 mt-1"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                  >
-                    <path d="M9 12l2 2 4-4m6.2-2.5l2.5 2.5L15 12l-2-2L6.2 4.5" />
-                  </svg>
-                  <span>Privacy Guaranteed</span>
-                </li>
-              </ul>
+              <div className="mt-8 pt-8 border-t border-white/10">
+                <h3 className="text-xl font-bold mb-4">Why Choose Us</h3>
+                <ul className="space-y-3 text-muted/60 text-sm">
+                  <li className="flex items-start gap-3">
+                    <svg
+                      className="w-4 h-4 text-primary flex-shrink-0 mt-1"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <path d="M9 12l2 2 4-4m6.2-2.5l2.5 2.5L15 12l-2-2L6.2 4.5" />
+                    </svg>
+                    <span>10+ Years of Experience</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <svg
+                      className="w-4 h-4 text-primary flex-shrink-0 mt-1"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <path d="M9 12l2 2 4-4m6.2-2.5l2.5 2.5L15 12l-2-2L6.2 4.5" />
+                    </svg>
+                    <span>100% Client Satisfaction</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <svg
+                      className="w-4 h-4 text-primary flex-shrink-0 mt-1"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <path d="M9 12l2 2 4-4m6.2-2.5l2.5 2.5L15 12l-2-2L6.2 4.5" />
+                    </svg>
+                    <span>Privacy Guaranteed</span>
+                  </li>
+                </ul>
+              </div>
             </div>
           </div>
 

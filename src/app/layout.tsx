@@ -12,12 +12,12 @@ export default function RootLayout({
 }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="bg-black text-white min-h-screen">
+      <body className="bg-gray-900/80 min-h-screen">
         <Navbar />
         <main className="max-w-7xl mx-auto p-6">
           {children}
         </main>
-        <footer className="mt-12 border-t border-white/10 py-8">
+        <footer className="mt-12 border-t border-white/10 py-8 bg-gray-900/80">
           <div className="max-w-7xl mx-auto px-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
               <div>

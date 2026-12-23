@@ -30,8 +30,8 @@ export default function ServicesPage() {
   ];
 
   return (
-    <main className="py-24 bg-gray-900/80">
-      <div className="max-w-7xl mx-auto px-6">
+    <main className="section bg-gray-900/80">
+      <div className="container">
         <h2 className="text-4xl font-bold text-center mb-12">
           Our Services
         </h2>
@@ -40,7 +40,10 @@ export default function ServicesPage() {
           {services.map((service) => (
             <div
               key={service.title}
-              className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-6 transition-transform hover:scale-[1.02]"
+              className="glass gold card p-6 border-t border-primary/20"
+              style={{
+                borderColor: "rgba(212,175,55,0.2)",
+              }}
             >
               <h3 className="text-2xl font-bold mb-2">{service.title}</h3>
               <p className="text-muted/60 text-sm mb-4">{service.description}</p>

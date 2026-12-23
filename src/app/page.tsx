@@ -4,7 +4,7 @@ export default function HomePage() {
   return (
     <main className="min-h-screen bg-gray-900/80 relative overflow-hidden">
       {/* Hero background */}
-      <div className "absolute inset-0">
+      <div className="absolute inset-0">
         <div
           className="absolute inset-0 bg-primary-gradient opacity-20 blur-2xl"
         />
