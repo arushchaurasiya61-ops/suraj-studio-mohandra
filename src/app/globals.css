@@ -1,0 +1,36 @@
+/* CSS variables for the dark theme with gold accents */
+:root {
+  --background: #0a0a0f;
+  --foreground: #fafafa;
+  --card: #1a1a24;
+  --card-foreground: #fafafa;
+  --popover: #1a1a24;
+  --popover-foreground: #fafafa;
+  --primary: #f4d675;
+  --primary-foreground: #0a0a0f;
+  --secondary: #d4af37;
+  --muted: #71717a;
+  --accent: #8e6a19;
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom dark theme overrides */
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+@layer utilities {
+  .bg-primary-gradient {
+    background: linear-gradient(135deg, #f4d675, #d4af37, #8e6a19);
+  }
+
+  .text-primary-gradient {
+    background: linear-gradient(135deg, #f4d675, #d4af37, #8e6a19);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+}
