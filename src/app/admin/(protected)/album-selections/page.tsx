@@ -1,95 +1,76 @@
 import Link from "next/link";
 import { db } from "@/lib/supabase";
+import {
+  AlbumSelectionsPro,
+  type SelectionEventInfo,
+  type SelectionMeta,
+  type SelectionSummary,
+} from "@/components/AlbumSelectionsPro";
 
 export const dynamic = "force-dynamic";
 
-function formatIst(value: string | null | undefined) {
-  if (!value) return "—";
-  return new Date(value).toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-function statusClass(status: string) {
-  if (status === "completed" || status === "done") return "status-chip success-chip";
-  if (status === "in_progress") return "status-chip";
-  return "status-chip";
-}
-
 export default async function AlbumSelectionsPage() {
-  const { data, error } = await db()
-    .from("album_selections")
-    .select("id,event_id,client_name,phone,photo_count,status,created_at,events(event_name,slug)")
-    .order("created_at", { ascending: false })
-    .limit(300);
+  const [selRes, metaRes] = await Promise.all([
+    db()
+      .from("album_selections")
+      .select(
+        "id,event_id,client_name,phone,photo_ids,photo_count,status,created_at,updated_at,events(id,event_name,event_code,slug,client_name,phone,whatsapp,event_date,location,photo_count,drive_folder_id)"
+      )
+      .order("created_at", { ascending: false })
+      .limit(300),
+    db()
+      .from("settings")
+      .select("key,value")
+      .like("key", "album_selection_meta:%"),
+  ]);
 
-  if (error) throw new Error(error.message);
+  if (selRes.error) throw new Error(selRes.error.message);
 
-  const selections = (data || []) as any[];
+  const metaMap = new Map<string, SelectionMeta>();
+  for (const row of (metaRes.data || []) as { key: string; value: SelectionMeta }[]) {
+    const id = row.key.replace("album_selection_meta:", "");
+    metaMap.set(id, row.value || {});
+  }
+
+  const selections: SelectionSummary[] = ((selRes.data || []) as Record<string, unknown>[]).map(
+    (row) => {
+      const rawEv = row.events;
+      const ev = (Array.isArray(rawEv) ? rawEv[0] : rawEv) as SelectionEventInfo | null;
+      const id = String(row.id);
+      const photoIds = Array.isArray(row.photo_ids) ? (row.photo_ids as string[]) : [];
+      return {
+        id,
+        event_id: String(row.event_id),
+        client_name: String(row.client_name || ""),
+        phone: String(row.phone || ""),
+        photo_ids: photoIds,
+        photo_count: Number(row.photo_count || photoIds.length),
+        status: String(row.status || "submitted"),
+        created_at: String(row.created_at || ""),
+        updated_at: row.updated_at ? String(row.updated_at) : null,
+        event: ev || null,
+        meta: metaMap.get(id) || {},
+      };
+    }
+  );
 
   return (
     <>
       <div className="admin-page-head">
         <div>
-          <h1>Album Selections</h1>
+          <h1>Album Selections Pro</h1>
           <p className="muted">
-            Photo selections submitted by clients for their album, newest first.
+            Visual review, Cover/Retouch tagging, Lightroom & PC Auto-Copy (.bat) export,
+            quota calculator, and WhatsApp client updates.
           </p>
         </div>
+
+        <Link href="/admin/events" className="btn btn-primary">
+          View Events
+        </Link>
       </div>
 
-      {selections.length === 0 ? (
-        <div className="glass gold card">
-          <p className="muted" style={{ margin: 0 }}>
-            No album selections yet.
-          </p>
-        </div>
-      ) : (
-        <div className="table-wrap glass gold">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Event</th>
-                <th>Client</th>
-                <th>Phone</th>
-                <th>Photos</th>
-                <th>Status</th>
-                <th>Submitted</th>
-              </tr>
-            </thead>
-            <tbody>
-              {selections.map((selection) => (
-                <tr key={selection.id}>
-                  <td>
-                    {selection.events?.slug ? (
-                      <Link href={`/gallery/${selection.events.slug}`} target="_blank">
-                        {selection.events.event_name || selection.event_id}
-                      </Link>
-                    ) : (
-                      selection.events?.event_name || selection.event_id
-                    )}
-                  </td>
-                  <td>{selection.client_name}</td>
-                  <td>
-                    <a href={`tel:${selection.phone}`}>{selection.phone}</a>
-                  </td>
-                  <td>
-                    <span className="status-chip">{selection.photo_count} photos</span>
-                  </td>
-                  <td>
-                    <span className={statusClass(selection.status)}>
-                      {selection.status || "submitted"}
-                    </span>
-                  </td>
-                  <td>{formatIst(selection.created_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <AlbumSelectionsPro initialSelections={selections} />
     </>
   );
 }
