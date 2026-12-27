@@ -1,0 +1,979 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import QRCode from "qrcode";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  BookOpen,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  Lock,
+  MessageCircle,
+  Music,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Save,
+  Shield,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import {
+  FLIPBOOK_THEMES,
+  slugifyFlipbook,
+  type FlipbookFormat,
+  type FlipbookRecord,
+  type FlipbookSheet,
+  type FlipbookSheetType,
+  type FlipbookTheme,
+} from "@/lib/flipbook-types";
+import { FlipbookViewer3D } from "@/components/FlipbookViewer3D";
+
+// Fast client-side sheet optimizer (keeps crisp 2400px quality while staying well under Vercel 4.5MB upload limit)
+async function optimizeSheetForUpload(
+  file: File
+): Promise<{ blob: Blob; width: number; height: number; fileName: string }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const maxDim = 2400;
+      let w = img.naturalWidth;
+      let h = img.naturalHeight;
+      if (w > maxDim || h > maxDim) {
+        const scale = maxDim / Math.max(w, h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        reject(new Error("Canvas not available"));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            reject(new Error("Image compression failed"));
+            return;
+          }
+          const cleanName = file.name.replace(/\.[^/.]+$/, "") + ".webp";
+          resolve({ blob, width: w, height: h, fileName: cleanName });
+        },
+        "image/webp",
+        0.86
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error(`Could not read ${file.name}`));
+    };
+    img.src = objectUrl;
+  });
+}
+
+export function FlipbookBuilderAdmin({
+  initialFlipbooks,
+}: {
+  initialFlipbooks: FlipbookRecord[];
+}) {
+  const [flipbooks, setFlipbooks] = useState<FlipbookRecord[]>(initialFlipbooks);
+  const [editing, setEditing] = useState<FlipbookRecord | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+
+  // Create form
+  const [newTitle, setNewTitle] = useState("");
+  const [newCouple, setNewCouple] = useState("");
+  const [newDate, setNewDate] = useState(new Date().toISOString().slice(0, 10));
+  const [newFormat, setNewFormat] = useState<FlipbookFormat>("12x36");
+  const [creating, setCreating] = useState(false);
+
+  // Editor state
+  const [saving, setSaving] = useState(false);
+  const [uploadingText, setUploadingText] = useState("");
+  const [toast, setToast] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState("");
+  const [origin, setOrigin] = useState("https://suraj-studio-mohandra.vercel.app");
+  const [copiedSlug, setCopiedSlug] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.origin) {
+      setOrigin(window.location.origin);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!editing) {
+      setQrDataUrl("");
+      return;
+    }
+    const url = `${origin}/flipbook/${editing.slug}`;
+    QRCode.toDataURL(url, { width: 420, margin: 2 })
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(""));
+  }, [editing?.slug, origin, editing]);
+
+  function notify(msg: string) {
+    setToast(msg);
+    setTimeout(() => setToast(""), 3200);
+  }
+
+  async function handleCreateFlipbook(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
+    setCreating(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/admin/flipbooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: newTitle.trim(),
+          coupleName: (newCouple || newTitle).trim(),
+          eventDate: newDate,
+          format: newFormat,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not create flipbook");
+      const created: FlipbookRecord = data.flipbook;
+      setFlipbooks((prev) => [created, ...prev]);
+      setEditing(created);
+      setShowCreateModal(false);
+      setNewTitle("");
+      setNewCouple("");
+      notify("New E-Album created! Ab apni designed sheets upload karein.");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Create failed");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function saveFlipbook(record: FlipbookRecord, toastMsg = "Flipbook saved!") {
+    setSaving(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch(`/api/admin/flipbooks/${record.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(record),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Save failed");
+      const saved: FlipbookRecord = data.flipbook;
+      setEditing(saved);
+      setFlipbooks((prev) => prev.map((f) => (f.id === saved.id ? saved : f)));
+      if (toastMsg) notify(toastMsg);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteFlipbook(fb: FlipbookRecord) {
+    if (!window.confirm(`Delete Flipbook "${fb.coupleName}" permanently?`)) return;
+    try {
+      const res = await fetch(`/api/admin/flipbooks/${fb.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Delete failed");
+      setFlipbooks((prev) => prev.filter((x) => x.id !== fb.id));
+      if (editing?.id === fb.id) setEditing(null);
+      notify("Flipbook deleted.");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Delete failed");
+    }
+  }
+
+  // Manual multi-sheet PC upload
+  async function handleUploadSheets(
+    files: FileList | null,
+    forcedType?: FlipbookSheetType
+  ) {
+    if (!files || files.length === 0 || !editing) return;
+    setErrorMsg("");
+
+    // Natural filename sort (01.jpg, 02.jpg, ... 10.jpg)
+    const sorted = Array.from(files).sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })
+    );
+
+    const newlyAdded: FlipbookSheet[] = [];
+
+    for (let i = 0; i < sorted.length; i++) {
+      const f = sorted[i];
+      setUploadingText(`Optimizing & uploading ${i + 1} / ${sorted.length}: ${f.name}`);
+      try {
+        const opt = await optimizeSheetForUpload(f);
+        const form = new FormData();
+        form.append("file", new File([opt.blob], opt.fileName, { type: "image/webp" }));
+        form.append("flipbookId", editing.id);
+        form.append("kind", "sheet");
+
+        const res = await fetch("/api/admin/flipbooks/upload", {
+          method: "POST",
+          body: form,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Upload failed for ${f.name}`);
+
+        // Auto-guess spread vs single if not forced (12x36 wide sheet has width/height >= 1.5)
+        const autoType: FlipbookSheetType =
+          forcedType || (opt.width / Math.max(1, opt.height) >= 1.45 ? "spread" : "single");
+
+        newlyAdded.push({
+          id: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+          url: data.url,
+          storagePath: data.storagePath,
+          fileName: f.name,
+          type: autoType,
+          label: f.name.replace(/\.[^/.]+$/, ""),
+          width: opt.width,
+          height: opt.height,
+        });
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : `Failed on ${f.name}`);
+      }
+    }
+
+    setUploadingText("");
+    if (newlyAdded.length > 0) {
+      const nextSheets =
+        forcedType === "front_cover"
+          ? [...newlyAdded, ...editing.sheets]
+          : [...editing.sheets, ...newlyAdded];
+      const nextRecord = { ...editing, sheets: nextSheets };
+      setEditing(nextRecord);
+      await saveFlipbook(
+        nextRecord,
+        `Uploaded ${newlyAdded.length} sheet(s) & saved!`
+      );
+    }
+  }
+
+  async function handleUploadMusic(files: FileList | null) {
+    if (!files || !files[0] || !editing) return;
+    const f = files[0];
+    if (f.size > 4.2 * 1024 * 1024) {
+      setErrorMsg("MP3 file 4MB se chhoti rakhein (ya direct MP3 URL paste karein).");
+      return;
+    }
+    setUploadingText(`Uploading background music: ${f.name}`);
+    try {
+      const form = new FormData();
+      form.append("file", f);
+      form.append("flipbookId", editing.id);
+      form.append("kind", "music");
+      const res = await fetch("/api/admin/flipbooks/upload", {
+        method: "POST",
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Audio upload failed");
+      const next = { ...editing, musicUrl: data.url };
+      setEditing(next);
+      await saveFlipbook(next, "Background music uploaded!");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Audio upload failed");
+    } finally {
+      setUploadingText("");
+    }
+  }
+
+  function moveSheet(index: number, dir: -1 | 1) {
+    if (!editing) return;
+    const target = index + dir;
+    if (target < 0 || target >= editing.sheets.length) return;
+    const arr = [...editing.sheets];
+    const [item] = arr.splice(index, 1);
+    arr.splice(target, 0, item);
+    setEditing({ ...editing, sheets: arr });
+  }
+
+  function updateSheet(index: number, patch: Partial<FlipbookSheet>) {
+    if (!editing) return;
+    const arr = editing.sheets.map((s, i) => (i === index ? { ...s, ...patch } : s));
+    setEditing({ ...editing, sheets: arr });
+  }
+
+  function removeSheet(index: number) {
+    if (!editing) return;
+    const arr = editing.sheets.filter((_, i) => i !== index);
+    setEditing({ ...editing, sheets: arr });
+  }
+
+  // ============================================================================
+  // VIEW 1: MANUAL FLIPBOOK STUDIO EDITOR
+  // ============================================================================
+  if (editing) {
+    const publicUrl = `${origin}/flipbook/${editing.slug}`;
+    const waShareText = encodeURIComponent(
+      `Namaste! *${editing.coupleName}* ka 3D Digital Wedding E-Album ready ho gaya hai!\n\nOpen 3D Flipbook: ${publicUrl}${
+        editing.pin ? `\nAlbum PIN: ${editing.pin}` : ""
+      }\n\nBest viewed with sound ON. Crafted by *Suraj Studio Mohandra*.`
+    );
+
+    return (
+      <div className="space-y-5">
+        {previewOpen && (
+          <FlipbookViewer3D
+            initialFlipbook={editing}
+            isPreview
+            onClosePreview={() => setPreviewOpen(false)}
+          />
+        )}
+
+        {/* Top Bar */}
+        <div className="glass gold p-4 rounded-xl flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 hover:border-amber-400/50 px-3 py-1.5 text-xs text-neutral-200"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> All Flipbooks
+            </button>
+            <div>
+              <h2 className="text-lg font-bold text-white">{editing.coupleName}</h2>
+              <div className="text-xs muted">
+                {editing.sheets.length} sheets • Format: {editing.format} • {editing.views || 0} views
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={editing.sheets.length === 0}
+              onClick={() => setPreviewOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-amber-400/50 text-amber-200 hover:bg-amber-500/10 px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
+            >
+              <Eye className="w-3.5 h-3.5" /> Live 3D Flipix Preview
+            </button>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void saveFlipbook(editing)}
+              className="flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold px-4 py-1.5 text-xs transition"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {saving ? "Saving..." : "Save Flipbook"}
+            </button>
+          </div>
+        </div>
+
+        {toast && (
+          <div className="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2">
+            <Check className="w-4 h-4" /> {toast}
+          </div>
+        )}
+        {uploadingText && (
+          <div className="p-3 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-2">
+            <RefreshCw className="w-4 h-4 animate-spin" /> {uploadingText}
+          </div>
+        )}
+        {errorMsg && (
+          <div className="p-3 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 text-xs">
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Settings + Share Grid */}
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          {/* Album Identity & Format */}
+          <div className="glass gold p-4 rounded-xl space-y-3">
+            <div className="text-xs uppercase tracking-wider muted">
+              1. Album Details &amp; Format
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-[11px] muted block mb-1">Couple / Display Name</label>
+                <input
+                  type="text"
+                  value={editing.coupleName}
+                  onChange={(e) => setEditing({ ...editing, coupleName: e.target.value })}
+                  className="w-full bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] muted block mb-1">Event Date</label>
+                <input
+                  type="date"
+                  value={editing.eventDate}
+                  onChange={(e) => setEditing({ ...editing, eventDate: e.target.value })}
+                  className="w-full bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] muted block mb-1">Custom URL Slug</label>
+              <div className="flex items-center gap-1 bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs">
+                <span className="muted">/flipbook/</span>
+                <input
+                  type="text"
+                  value={editing.slug}
+                  onChange={(e) =>
+                    setEditing({ ...editing, slug: slugifyFlipbook(e.target.value) })
+                  }
+                  className="flex-1 bg-transparent text-amber-300 outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-[11px] muted block mb-1">Album Size Ratio</label>
+                <select
+                  value={editing.format}
+                  onChange={(e) =>
+                    setEditing({ ...editing, format: e.target.value as FlipbookFormat })
+                  }
+                  className="w-full bg-black/60 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                >
+                  <option value="12x36">12x36 Karizma (Wide)</option>
+                  <option value="12x24">12x24 Square (1:1)</option>
+                  <option value="portrait">Portrait / Magazine</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] muted block mb-1">3D Backdrop Theme</label>
+                <select
+                  value={editing.theme}
+                  onChange={(e) =>
+                    setEditing({ ...editing, theme: e.target.value as FlipbookTheme })
+                  }
+                  className="w-full bg-black/60 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                >
+                  {(Object.keys(FLIPBOOK_THEMES) as FlipbookTheme[]).map((k) => (
+                    <option key={k} value={k}>
+                      {FLIPBOOK_THEMES[k].name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Security, Audio & Studio Branding */}
+          <div className="glass gold p-4 rounded-xl space-y-3">
+            <div className="text-xs uppercase tracking-wider muted">
+              2. Security, Sound &amp; Music
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-[11px] muted block mb-1">
+                  Client PIN Lock (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={editing.pin || ""}
+                  onChange={(e) => setEditing({ ...editing, pin: e.target.value })}
+                  placeholder="e.g. 2027 (blank = open)"
+                  className="w-full bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] muted block mb-1">Studio Credit Line</label>
+                <input
+                  type="text"
+                  value={editing.subtitle || ""}
+                  onChange={(e) => setEditing({ ...editing, subtitle: e.target.value })}
+                  placeholder="Suraj Studio Mohandra"
+                  className="w-full bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] muted block mb-1">
+                Background Wedding Music (MP3 URL or Upload)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={editing.musicUrl || ""}
+                  onChange={(e) => setEditing({ ...editing, musicUrl: e.target.value })}
+                  placeholder="Paste MP3 link or upload ->"
+                  className="flex-1 bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                />
+                <label className="cursor-pointer flex items-center gap-1 rounded-lg border border-amber-400/40 text-amber-200 hover:bg-amber-500/10 px-2.5 py-1.5 text-xs whitespace-nowrap">
+                  <Music className="w-3.5 h-3.5" /> MP3
+                  <input
+                    type="file"
+                    accept="audio/mpeg,audio/mp3,audio/*"
+                    className="hidden"
+                    onChange={(e) => void handleUploadMusic(e.target.files)}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3 pt-1 text-xs">
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editing.soundEnabled}
+                  onChange={(e) => setEditing({ ...editing, soundEnabled: e.target.checked })}
+                />
+                Paper Flip Sound
+              </label>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editing.protectImages}
+                  onChange={(e) => setEditing({ ...editing, protectImages: e.target.checked })}
+                />
+                <Shield className="w-3.5 h-3.5 text-amber-300" /> Right-Click Protect
+              </label>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editing.published}
+                  onChange={(e) => setEditing({ ...editing, published: e.target.checked })}
+                />
+                Live / Published
+              </label>
+            </div>
+          </div>
+
+          {/* Client Sharing & Box Print QR */}
+          <div className="glass gold p-4 rounded-xl flex gap-3 items-center justify-between">
+            <div className="space-y-2.5 flex-1 min-w-0">
+              <div className="text-xs uppercase tracking-wider muted">
+                3. Share &amp; Print Box QR
+              </div>
+
+              <div className="text-[11px] bg-black/50 border border-white/10 rounded-lg p-2 truncate text-amber-200">
+                {publicUrl}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <a
+                  href={`https://wa.me/?text=${waShareText}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 text-xs font-medium"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                </a>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(publicUrl);
+                    setCopiedSlug(true);
+                    setTimeout(() => setCopiedSlug(false), 1800);
+                  }}
+                  className="flex items-center gap-1 rounded-lg border border-white/15 hover:border-amber-400/50 px-2.5 py-1.5 text-xs text-neutral-200"
+                >
+                  {copiedSlug ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedSlug ? "Copied" : "Copy"}
+                </button>
+
+                <a
+                  href={publicUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1 rounded-lg border border-white/15 hover:border-amber-400/50 px-2.5 py-1.5 text-xs text-neutral-200"
+                >
+                  Open <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+
+            {qrDataUrl && (
+              <div className="shrink-0 text-center space-y-1">
+                <img
+                  src={qrDataUrl}
+                  alt="Flipbook QR"
+                  className="w-24 h-24 rounded-lg bg-white p-1"
+                />
+                <a
+                  href={qrDataUrl}
+                  download={`QR_${editing.slug}.png`}
+                  className="inline-flex items-center gap-1 text-[10px] text-amber-300 hover:underline"
+                >
+                  <Download className="w-3 h-3" /> Print QR
+                </a>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Manual Sheet Upload Zone */}
+        <div className="glass gold p-4 rounded-xl space-y-3 border border-amber-500/30">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                Manual Album Sheets Manager ({editing.sheets.length} Sheets)
+              </h3>
+              <p className="text-xs muted">
+                Apni designed 12x36 Karizma JPG/PNG sheets upload karein — wide sheets apne-aap 2-page 3D spread ban jayengi.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="cursor-pointer flex items-center gap-1.5 rounded-lg border border-amber-400/50 text-amber-200 hover:bg-amber-500/10 px-3 py-2 text-xs font-medium">
+                <Upload className="w-3.5 h-3.5" /> + Front Cover
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => void handleUploadSheets(e.target.files, "front_cover")}
+                />
+              </label>
+
+              <label className="cursor-pointer flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold px-3.5 py-2 text-xs">
+                <Upload className="w-3.5 h-3.5" /> + Upload 12x36 Sheets (Multi)
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => void handleUploadSheets(e.target.files)}
+                />
+              </label>
+
+              <label className="cursor-pointer flex items-center gap-1.5 rounded-lg border border-white/20 text-neutral-200 hover:border-amber-400/50 px-3 py-2 text-xs">
+                <Upload className="w-3.5 h-3.5" /> + Back Cover
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => void handleUploadSheets(e.target.files, "back_cover")}
+                />
+              </label>
+            </div>
+          </div>
+
+          {editing.sheets.length === 0 ? (
+            <div className="border border-dashed border-amber-500/35 rounded-xl p-10 text-center space-y-2">
+              <BookOpen className="w-8 h-8 mx-auto text-amber-400/60" />
+              <div className="text-sm text-white font-medium">No sheets added yet</div>
+              <p className="text-xs muted max-w-md mx-auto">
+                Upar wale buttons se Front Cover, apni 12x36 inner sheets, aur Back Cover upload karein, order set karein aur Live 3D Flipix Preview dekhein.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {editing.sheets.map((sheet, idx) => (
+                <div
+                  key={sheet.id}
+                  className="rounded-xl overflow-hidden border border-white/10 bg-black/55 flex flex-col"
+                >
+                  <div className="relative h-36 bg-neutral-950 flex items-center justify-center overflow-hidden">
+                    <img
+                      src={sheet.url}
+                      alt={sheet.fileName}
+                      className="w-full h-full object-contain"
+                    />
+                    {/* Center fold guide line for 12x36 spreads */}
+                    {sheet.type === "spread" && (
+                      <div className="absolute inset-y-0 left-1/2 w-px border-l border-dashed border-amber-400/70 pointer-events-none" />
+                    )}
+                    <span className="absolute top-1.5 left-1.5 bg-black/80 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded">
+                      #{idx + 1}
+                    </span>
+                    <span className="absolute top-1.5 right-1.5 bg-black/80 text-white text-[10px] uppercase px-2 py-0.5 rounded">
+                      {sheet.type.replace("_", " ")}
+                    </span>
+                  </div>
+
+                  <div className="p-2.5 space-y-2">
+                    <input
+                      type="text"
+                      value={sheet.label || ""}
+                      onChange={(e) => updateSheet(idx, { label: e.target.value })}
+                      placeholder="Chapter / Sheet name (e.g. Haldi, Baraat)"
+                      className="w-full bg-black/60 border border-white/10 rounded px-2 py-1 text-xs text-white"
+                    />
+
+                    <div className="flex items-center justify-between gap-2">
+                      <select
+                        value={sheet.type}
+                        onChange={(e) =>
+                          updateSheet(idx, {
+                            type: e.target.value as FlipbookSheetType,
+                          })
+                        }
+                        className="flex-1 bg-black/60 border border-white/15 rounded px-2 py-1 text-[11px] text-white"
+                      >
+                        <option value="front_cover">Front Cover (Hard)</option>
+                        <option value="spread">12x36 Spread (2 Pages)</option>
+                        <option value="single">Single Page</option>
+                        <option value="back_cover">Back Cover (Hard)</option>
+                      </select>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveSheet(idx, -1)}
+                          title="Move up"
+                          className="p-1 rounded border border-white/15 hover:bg-white/10 disabled:opacity-30"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === editing.sheets.length - 1}
+                          onClick={() => moveSheet(idx, 1)}
+                          title="Move down"
+                          className="p-1 rounded border border-white/15 hover:bg-white/10 disabled:opacity-30"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeSheet(idx)}
+                          title="Remove sheet"
+                          className="p-1 rounded border border-red-500/30 text-red-400 hover:bg-red-500/20"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // VIEW 2: ALL FLIPBOOKS DASHBOARD
+  // ============================================================================
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="grid grid-cols-3 gap-3 flex-1 max-w-xl">
+          <div className="glass gold p-3.5 rounded-xl">
+            <div className="text-[11px] uppercase tracking-wider muted">Total E-Albums</div>
+            <div className="text-xl font-semibold mt-0.5">{flipbooks.length}</div>
+          </div>
+          <div className="glass gold p-3.5 rounded-xl">
+            <div className="text-[11px] uppercase tracking-wider muted">Published</div>
+            <div className="text-xl font-semibold mt-0.5 text-emerald-400">
+              {flipbooks.filter((f) => f.published).length}
+            </div>
+          </div>
+          <div className="glass gold p-3.5 rounded-xl">
+            <div className="text-[11px] uppercase tracking-wider muted">Total Views</div>
+            <div className="text-xl font-semibold mt-0.5 text-amber-300">
+              {flipbooks.reduce((s, f) => s + (f.views || 0), 0)}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowCreateModal(true)}
+          className="flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-semibold px-4 py-2.5 text-sm transition"
+        >
+          <Plus className="w-4 h-4" /> Create New 3D Flipbook
+        </button>
+      </div>
+
+      {toast && (
+        <div className="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs">
+          {toast}
+        </div>
+      )}
+      {errorMsg && (
+        <div className="p-3 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 text-xs">
+          {errorMsg}
+        </div>
+      )}
+
+      {flipbooks.length === 0 ? (
+        <div className="glass gold p-12 rounded-xl text-center space-y-3">
+          <BookOpen className="w-10 h-10 mx-auto text-amber-400/70" />
+          <h3 className="text-base font-semibold text-white">
+            No 3D Flipbooks Created Yet
+          </h3>
+          <p className="text-xs muted max-w-md mx-auto">
+            PhotoWeddify / Flipix jaisa luxury 3D E-Album manually banane ke liye upar
+            &quot;Create New 3D Flipbook&quot; par click karein, apni designed 12x36 Karizma
+            sheets upload karein, aur client ko QR/WhatsApp link bhejein.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {flipbooks.map((fb) => {
+            const coverUrl = fb.sheets[0]?.url;
+            return (
+              <div
+                key={fb.id}
+                className="glass gold rounded-xl overflow-hidden border border-white/10 hover:border-amber-400/45 transition flex flex-col"
+              >
+                <div className="h-44 bg-neutral-950 relative overflow-hidden flex items-center justify-center">
+                  {coverUrl ? (
+                    <img
+                      src={coverUrl}
+                      alt={fb.coupleName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <BookOpen className="w-10 h-10 text-amber-400/40" />
+                  )}
+                  <div className="absolute top-2 left-2 flex gap-1.5">
+                    <span className="bg-black/75 text-amber-300 text-[10px] font-semibold px-2 py-0.5 rounded">
+                      {fb.format}
+                    </span>
+                    <span className="bg-black/75 text-white text-[10px] px-2 py-0.5 rounded">
+                      {fb.sheets.length} Sheets
+                    </span>
+                  </div>
+                  {fb.pin && (
+                    <span className="absolute top-2 right-2 bg-purple-600/90 text-white text-[10px] px-2 py-0.5 rounded flex items-center gap-1">
+                      <Lock className="w-3 h-3" /> PIN
+                    </span>
+                  )}
+                </div>
+
+                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-semibold text-white">{fb.coupleName}</h3>
+                    <div className="text-xs muted mt-0.5">
+                      /flipbook/{fb.slug} • {fb.views || 0} views
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-2 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setEditing(fb)}
+                      className="flex-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold py-1.5 px-3 text-xs transition"
+                    >
+                      Open Studio Editor
+                    </button>
+
+                    <a
+                      href={`/flipbook/${fb.slug}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Open Live 3D Flipbook"
+                      className="p-2 rounded-lg border border-white/15 hover:border-amber-400/50 text-neutral-200"
+                    >
+                      <QrCode className="w-4 h-4" />
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() => void deleteFlipbook(fb)}
+                      title="Delete Flipbook"
+                      className="p-2 rounded-lg border border-white/10 hover:bg-red-500/20 text-red-400"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Create New Flipbook Modal */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateFlipbook}
+            className="glass gold rounded-2xl w-full max-w-md p-5 space-y-4 border border-amber-500/40"
+          >
+            <div>
+              <h3 className="text-base font-bold text-white">Create New 3D Flipbook</h3>
+              <p className="text-xs muted mt-0.5">
+                Manual E-Album setup — agle screen par aap apni designed sheets upload karenge.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs muted block mb-1">Album Title *</label>
+                <input
+                  type="text"
+                  required
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="e.g. Rahul & Priya Wedding Album"
+                  className="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs muted block mb-1">Couple Name (Cover Heading)</label>
+                <input
+                  type="text"
+                  value={newCouple}
+                  onChange={(e) => setNewCouple(e.target.value)}
+                  placeholder="e.g. Rahul Weds Priya"
+                  className="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-xs muted block mb-1">Wedding / Event Date</label>
+                  <input
+                    type="date"
+                    value={newDate}
+                    onChange={(e) => setNewDate(e.target.value)}
+                    className="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs muted block mb-1">Sheet Size Format</label>
+                  <select
+                    value={newFormat}
+                    onChange={(e) => setNewFormat(e.target.value as FlipbookFormat)}
+                    className="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-2 text-xs text-white"
+                  >
+                    <option value="12x36">12x36 Karizma</option>
+                    <option value="12x24">12x24 Square</option>
+                    <option value="portrait">Portrait / Magazine</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="px-3 py-1.5 rounded-lg border border-white/15 text-xs text-neutral-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={creating}
+                className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs"
+              >
+                {creating ? "Creating..." : "Create & Upload Sheets"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
