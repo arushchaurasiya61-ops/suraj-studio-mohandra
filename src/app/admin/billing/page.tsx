@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { BillingSupabaseSync } from "@/components/BillingSupabaseSync";
 
 // --- TYPES ---
 type PipelineStage =
@@ -1152,6 +1153,80 @@ export default function SurajStudioBillingERP() {
   );
 
   // --- 1. LOCK SCREEN ---
+  const handleImportLeads = (items: any[]): number => {
+    let added = 0;
+    setLeads((prev) => {
+      const existingPhones = new Set(prev.map((l) => (l.phone || "").replace(/\D/g, "")));
+      const next = [...prev];
+      for (const item of items) {
+        const cleanPhone = (item.whatsapp || item.mobile || "").replace(/\D/g, "");
+        const leadId = `WEB-${item.id}`;
+        if (next.some((l) => l.id === leadId) || (cleanPhone && existingPhones.has(cleanPhone))) {
+          continue;
+        }
+        const parsedBudget = Number(String(item.budget || "").replace(/[^0-9.]/g, "")) || 0;
+        next.unshift({
+          id: leadId,
+          clientName: item.name || "Website Client",
+          phone: item.whatsapp || item.mobile || "",
+          eventType: item.event_type || "Wedding",
+          eventDate: item.event_date || new Date().toISOString().slice(0, 10),
+          budget: parsedBudget,
+          status: "New Inquiry",
+          notes: [item.location, item.message].filter(Boolean).join(" • "),
+        });
+        if (cleanPhone) existingPhones.add(cleanPhone);
+        added++;
+      }
+      return next;
+    });
+    return added;
+  };
+
+  const handleImportEvents = (items: any[]): number => {
+    let added = 0;
+    setBookings((prev) => {
+      const next = [...prev];
+      for (const ev of items) {
+        const evId = ev.event_code || `EVT-${String(ev.id).slice(0, 6).toUpperCase()}`;
+        if (next.some((b) => b.id === evId || b.id === `EVT-${ev.id}`)) {
+          continue;
+        }
+        const driveUrl = ev.drive_folder_id
+          ? `https://drive.google.com/drive/folders/${ev.drive_folder_id}`
+          : "";
+        next.unshift({
+          id: evId,
+          docType: "ESTIMATE",
+          clientName: ev.client_name || ev.event_name || "Studio Client",
+          phone: ev.whatsapp || ev.phone || "",
+          address: ev.location || "",
+          eventType: ev.event_type || ev.event_name || "Wedding",
+          eventDate: ev.event_date || new Date().toISOString().slice(0, 10),
+          venue: ev.location || "",
+          stage: "Booked",
+          driveLink: driveUrl,
+          items: [
+            {
+              desc: `${ev.event_name || "Photography Event"} (${ev.photo_count || 0} photos synced)`,
+              qty: 1,
+              rate: 0,
+            },
+          ],
+          gstPercent: 0,
+          discount: 0,
+          advancePaid: 0,
+          paymentMode: "UPI / GPay",
+          paymentLogs: [],
+          notes: ev.slug ? `Client Gallery: /gallery/${ev.slug}` : "",
+        });
+        added++;
+      }
+      return next;
+    });
+    return added;
+  };
+
   if (!isUnlocked) {
     return (
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4 text-white">
@@ -1504,6 +1579,10 @@ export default function SurajStudioBillingERP() {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
+                <BillingSupabaseSync
+                  onImportLeads={handleImportLeads}
+                  onImportEvents={handleImportEvents}
+                />
                 <h2 className="text-2xl font-bold">Studio Financial Overview</h2>
                 <p className="text-xs text-zinc-400">
                   Total Billed, Market Vasooli, Quotations aur Asli Munafa
