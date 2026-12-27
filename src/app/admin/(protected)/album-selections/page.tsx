@@ -6,11 +6,12 @@ import {
   type SelectionMeta,
   type SelectionSummary,
 } from "@/components/AlbumSelectionsPro";
+import type { SendableEvent } from "@/components/SendSelectionLinkPanel";
 
 export const dynamic = "force-dynamic";
 
 export default async function AlbumSelectionsPage() {
-  const [selRes, metaRes] = await Promise.all([
+  const [selRes, metaRes, eventsRes] = await Promise.all([
     db()
       .from("album_selections")
       .select(
@@ -22,9 +23,17 @@ export default async function AlbumSelectionsPage() {
       .from("settings")
       .select("key,value")
       .like("key", "album_selection_meta:%"),
+    db()
+      .from("events")
+      .select(
+        "id,event_name,event_code,slug,client_name,phone,whatsapp,event_date,location,photo_count,visibility,password_protected"
+      )
+      .order("created_at", { ascending: false })
+      .limit(150),
   ]);
 
   if (selRes.error) throw new Error(selRes.error.message);
+  if (eventsRes.error) throw new Error(eventsRes.error.message);
 
   const metaMap = new Map<string, SelectionMeta>();
   for (const row of (metaRes.data || []) as { key: string; value: SelectionMeta }[]) {
@@ -54,14 +63,16 @@ export default async function AlbumSelectionsPage() {
     }
   );
 
+  const events = (eventsRes.data || []) as SendableEvent[];
+
   return (
     <>
       <div className="admin-page-head">
         <div>
           <h1>Album Selections Pro</h1>
           <p className="muted">
-            Visual review, Cover/Retouch tagging, Lightroom & PC Auto-Copy (.bat) export,
-            quota calculator, and WhatsApp client updates.
+            Send selection links on WhatsApp, review chosen photos, tag Cover/Retouch,
+            and export Lightroom & PC Auto-Copy (.bat) scripts.
           </p>
         </div>
 
@@ -70,7 +81,7 @@ export default async function AlbumSelectionsPage() {
         </Link>
       </div>
 
-      <AlbumSelectionsPro initialSelections={selections} />
+      <AlbumSelectionsPro initialSelections={selections} initialEvents={events} />
     </>
   );
 }

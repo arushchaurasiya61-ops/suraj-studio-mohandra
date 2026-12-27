@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { SendSelectionLinkPanel, type SendableEvent } from "@/components/SendSelectionLinkPanel";
 import {
   ArrowLeft,
   Check,
@@ -131,8 +132,10 @@ function cleanWaPhone(phone: string) {
 
 export function AlbumSelectionsPro({
   initialSelections,
+  initialEvents = [],
 }: {
   initialSelections: SelectionSummary[];
+  initialEvents?: SendableEvent[];
 }) {
   const [selections, setSelections] = useState<SelectionSummary[]>(initialSelections);
   const [search, setSearch] = useState("");
@@ -1394,6 +1397,12 @@ export function AlbumSelectionsPro({
   // ============================================================================
   return (
     <div className="space-y-5">
+      {/* Send Selection Link Panel */}
+      <SendSelectionLinkPanel
+        events={initialEvents}
+        submittedEventIds={selections.map((s) => s.event_id)}
+      />
+
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="glass gold p-4 rounded-xl">
