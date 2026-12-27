@@ -81,6 +81,111 @@ async function optimizeSheetForUpload(
   });
 }
 
+const MONTHS = [
+  { v: "01", l: "Jan" }, { v: "02", l: "Feb" }, { v: "03", l: "Mar" },
+  { v: "04", l: "Apr" }, { v: "05", l: "May" }, { v: "06", l: "Jun" },
+  { v: "07", l: "Jul" }, { v: "08", l: "Aug" }, { v: "09", l: "Sep" },
+  { v: "10", l: "Oct" }, { v: "11", l: "Nov" }, { v: "12", l: "Dec" },
+];
+
+function IndianDateInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (nextIso: string) => void;
+}) {
+  const parse = (val: string) => {
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec((val || "").trim());
+    if (m) return { y: m[1], mo: m[2].padStart(2, "0"), d: m[3].padStart(2, "0") };
+    const now = new Date();
+    return {
+      y: String(now.getFullYear()),
+      mo: String(now.getMonth() + 1).padStart(2, "0"),
+      d: String(now.getDate()).padStart(2, "0"),
+    };
+  };
+
+  const init = parse(value);
+  const [day, setDay] = useState(init.d);
+  const [month, setMonth] = useState(init.mo);
+  const [year, setYear] = useState(init.y);
+
+  useEffect(() => {
+    const p = parse(value);
+    const currentCombined = `${year}-${month}-${day.padStart(2, "0")}`;
+    if (value && value !== currentCombined && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      setDay(p.d);
+      setMonth(p.mo);
+      setYear(p.y);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  function emit(d: string, mo: string, y: string) {
+    const numD = Math.min(31, Math.max(1, Number(d) || 1));
+    if (d.length > 0 && y.length === 4) {
+      onChange(`${y}-${mo}-${String(numD).padStart(2, "0")}`);
+    }
+  }
+
+  return (
+    <div className="grid grid-cols-[44px_1fr_56px] gap-1.5">
+      <input
+        type="text"
+        inputMode="numeric"
+        maxLength={2}
+        value={day}
+        placeholder="DD"
+        title="Day (01-31)"
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          const clean = e.target.value.replace(/\D/g, "").slice(0, 2);
+          setDay(clean);
+          emit(clean, month, year);
+        }}
+        onBlur={() => {
+          const clamped = String(Math.min(31, Math.max(1, Number(day) || 1))).padStart(2, "0");
+          setDay(clamped);
+          emit(clamped, month, year);
+        }}
+        className="w-full text-center bg-black/55 border border-white/15 rounded-lg px-1 py-1.5 text-xs text-white"
+      />
+      <select
+        value={month}
+        title="Month"
+        onChange={(e) => {
+          const nextMo = e.target.value;
+          setMonth(nextMo);
+          emit(day, nextMo, year);
+        }}
+        className="w-full bg-black/60 border border-white/15 rounded-lg px-1.5 py-1.5 text-xs text-white"
+      >
+        {MONTHS.map((m) => (
+          <option key={m.v} value={m.v}>
+            {m.l}
+          </option>
+        ))}
+      </select>
+      <input
+        type="text"
+        inputMode="numeric"
+        maxLength={4}
+        value={year}
+        placeholder="YYYY"
+        title="Year"
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          const clean = e.target.value.replace(/\D/g, "").slice(0, 4);
+          setYear(clean);
+          emit(day, month, clean);
+        }}
+        className="w-full text-center bg-black/55 border border-white/15 rounded-lg px-1 py-1.5 text-xs text-white"
+      />
+    </div>
+  );
+}
+
 export function FlipbookBuilderAdmin({
   initialFlipbooks,
 }: {
@@ -410,12 +515,7 @@ export function FlipbookBuilderAdmin({
               </div>
               <div>
                 <label className="text-[11px] muted block mb-1">Event Date</label>
-                <input
-                  type="date"
-                  value={editing.eventDate}
-                  onChange={(e) => setEditing({ ...editing, eventDate: e.target.value })}
-                  className="w-full bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
-                />
+                <IndianDateInput value={editing.eventDate} onChange={(val) => setEditing({ ...editing, eventDate: val })} />
               </div>
             </div>
 
@@ -933,12 +1033,7 @@ export function FlipbookBuilderAdmin({
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="text-xs muted block mb-1">Wedding / Event Date</label>
-                  <input
-                    type="date"
-                    value={newDate}
-                    onChange={(e) => setNewDate(e.target.value)}
-                    className="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-2 text-xs text-white"
-                  />
+                  <IndianDateInput value={newDate} onChange={setNewDate} />
                 </div>
                 <div>
                   <label className="text-xs muted block mb-1">Sheet Size Format</label>
