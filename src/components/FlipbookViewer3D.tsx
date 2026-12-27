@@ -23,6 +23,7 @@ import {
 import {
   FLIPBOOK_THEMES,
   getPageDimensions,
+  type FlipbookGlobalBranding,
   type FlipbookRecord,
 } from "@/lib/flipbook-types";
 
@@ -35,7 +36,6 @@ interface RenderedLeaf {
   sheetIndex: number;
 }
 
-// Synthesize crisp soft paper flip sound via Web Audio API (zero broken audio links)
 function playPaperFlipSound(ctxRef: React.MutableRefObject<AudioContext | null>) {
   try {
     const AudioCtx =
@@ -54,7 +54,6 @@ function playPaperFlipSound(ctxRef: React.MutableRefObject<AudioContext | null>)
 
     for (let i = 0; i < bufferSize; i++) {
       const t = i / bufferSize;
-      // Soft rustle envelope: quick rise, smooth decay
       const env = Math.sin(t * Math.PI) * Math.pow(1 - t, 0.7);
       data[i] = (Math.random() * 2 - 1) * env * 0.35;
     }
@@ -83,16 +82,22 @@ function playPaperFlipSound(ctxRef: React.MutableRefObject<AudioContext | null>)
 
 export function FlipbookViewer3D({
   initialFlipbook,
+  studioBranding,
   requiresPin = false,
   isPreview = false,
   onClosePreview,
 }: {
   initialFlipbook: Omit<FlipbookRecord, "pin">;
+  studioBranding?: FlipbookGlobalBranding;
   requiresPin?: boolean;
   isPreview?: boolean;
   onClosePreview?: () => void;
 }) {
   const [album, setAlbum] = useState<Omit<FlipbookRecord, "pin">>(initialFlipbook);
+  const resolvedStudioName =
+    studioBranding?.studioName?.trim() || album.subtitle || "Suraj Studio Mohandra";
+  const resolvedStudioPhone = studioBranding?.studioPhone?.trim() || "";
+
   const [unlocked, setUnlocked] = useState(!requiresPin || isPreview);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
@@ -116,7 +121,7 @@ export function FlipbookViewer3D({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const bgAudioRef = useRef<HTMLAudioElement | null>(null);
   const soundOnRef = useRef(soundOn);
-  const dragRef = useRef<{ active: boolean; startX: number; startY: number; baseX: number; baseY: number }>({
+  const dragRef = useRef({
     active: false,
     startX: 0,
     startY: 0,
@@ -128,12 +133,10 @@ export function FlipbookViewer3D({
     soundOnRef.current = soundOn;
   }, [soundOn]);
 
-  // Keep synced when preview props update
   useEffect(() => {
     if (isPreview) setAlbum(initialFlipbook);
   }, [initialFlipbook, isPreview]);
 
-  // Count view once when unlocked on public route
   useEffect(() => {
     if (!unlocked || isPreview) return;
     if (!requiresPin) {
@@ -145,7 +148,6 @@ export function FlipbookViewer3D({
     }
   }, [unlocked, isPreview, requiresPin, album.slug]);
 
-  // Expand sheets into Flipix book leaves (Front Cover + 12x36 Left/Right Spreads + Back Cover)
   const leaves: RenderedLeaf[] = useMemo(() => {
     const out: RenderedLeaf[] = [];
     const sheets = album.sheets || [];
@@ -181,7 +183,6 @@ export function FlipbookViewer3D({
           sheetIndex: idx,
         });
       } else if (sheet.type === "spread") {
-        // Ensure spread always starts on an odd leaf index (left side of open book)
         if (out.length % 2 === 0) {
           out.push({
             id: `${sheet.id}-spacer`,
@@ -221,7 +222,6 @@ export function FlipbookViewer3D({
 
     const hasExplicitBack = sheets[sheets.length - 1]?.type === "back_cover";
     if (!hasExplicitBack) {
-      // Ensure even leaf count so back cover closes cleanly on left
       if (out.length % 2 === 0) {
         out.push({
           id: "auto-inner-blank",
@@ -239,7 +239,6 @@ export function FlipbookViewer3D({
         sheetIndex: -1,
       });
     } else if (out.length % 2 !== 0) {
-      // Insert soft spacer right before explicit back cover so it lands on even count
       const back = out.pop()!;
       out.push({
         id: "auto-pre-back-spacer",
@@ -254,7 +253,6 @@ export function FlipbookViewer3D({
     return out;
   }, [album.sheets]);
 
-  // Mount real StPageFlip (Flipix curved paper curl physics) imperatively so React 19 never conflicts
   useEffect(() => {
     if (!unlocked || !hostRef.current || leaves.length === 0) return;
 
@@ -266,6 +264,12 @@ export function FlipbookViewer3D({
     host.appendChild(bookEl);
 
     const pageNodes: HTMLElement[] = [];
+    const phoneCoverHtml = resolvedStudioPhone
+      ? `<div style="font-size:12px;color:#e5c36b;margin-top:8px;letter-spacing:0.1em;">${escapeHtml(resolvedStudioPhone)}</div>`
+      : "";
+    const phoneBackHtml = resolvedStudioPhone
+      ? `<div style="font-size:13px;font-weight:600;color:#eab308;margin-top:8px;letter-spacing:0.08em;">Mob: ${escapeHtml(resolvedStudioPhone)}</div>`
+      : "";
 
     leaves.forEach((leaf, idx) => {
       const pageEl = document.createElement("div");
@@ -282,14 +286,16 @@ export function FlipbookViewer3D({
             <div style="font-size:28px;font-weight:700;color:#fff7e6;line-height:1.25;margin-bottom:10px;">${escapeHtml(album.coupleName || album.title)}</div>
             <div style="font-size:13px;color:#d6c7a9;margin-bottom:24px;">${escapeHtml(album.eventDate || "")}</div>
             <div style="width:60px;height:1px;background:linear-gradient(90deg,transparent,#eab308,transparent);margin-bottom:22px;"></div>
-            <div style="font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#eab308;">${escapeHtml(album.subtitle || "SURAJ STUDIO MOHANDRA")}</div>
+            <div style="font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#eab308;">${escapeHtml(resolvedStudioName.toUpperCase())}</div>
+            ${phoneCoverHtml}
           </div>
         `;
       } else if (leaf.half === "brand-back") {
         pageEl.innerHTML = `
           <div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:radial-gradient(circle at center,#1d170f,#0c0906 80%);border:1px solid rgba(234,179,8,0.2);box-sizing:border-box;">
             <div style="font-size:11px;letter-spacing:0.28em;text-transform:uppercase;color:#eab308;margin-bottom:8px;">CRAFTED WITH LOVE BY</div>
-            <div style="font-size:18px;font-weight:700;color:#fff;letter-spacing:0.08em;">SURAJ STUDIO MOHANDRA</div>
+            <div style="font-size:18px;font-weight:700;color:#fff;letter-spacing:0.08em;">${escapeHtml(resolvedStudioName.toUpperCase())}</div>
+            ${phoneBackHtml}
             <div style="font-size:11px;color:#a8a29e;margin-top:8px;">Wedding Photography • Cinematic Films • Luxury Albums</div>
           </div>
         `;
@@ -323,7 +329,6 @@ export function FlipbookViewer3D({
         }
         pageEl.appendChild(img);
 
-        // Realistic 3D center spine crease & paper sheen
         if (leaf.half === "left") {
           const crease = document.createElement("div");
           crease.style.cssText =
@@ -404,9 +409,17 @@ export function FlipbookViewer3D({
       pageFlipRef.current = null;
       host.innerHTML = "";
     };
-  }, [unlocked, leaves, album.format, album.coupleName, album.title, album.eventDate, album.subtitle]);
+  }, [
+    unlocked,
+    leaves,
+    album.format,
+    album.coupleName,
+    album.title,
+    album.eventDate,
+    resolvedStudioName,
+    resolvedStudioPhone,
+  ]);
 
-  // Navigation helpers
   const flipNext = useCallback(() => {
     pageFlipRef.current?.flipNext("bottom");
   }, []);
@@ -425,7 +438,6 @@ export function FlipbookViewer3D({
     }
   }, []);
 
-  // Keyboard arrows
   useEffect(() => {
     if (!unlocked) return;
     function onKey(e: KeyboardEvent) {
@@ -440,7 +452,6 @@ export function FlipbookViewer3D({
     return () => window.removeEventListener("keydown", onKey);
   }, [unlocked, flipNext, flipPrev, zoom]);
 
-  // Auto-play slideshow
   useEffect(() => {
     if (!autoPlay || !unlocked) return;
     const timer = window.setInterval(() => {
@@ -456,7 +467,6 @@ export function FlipbookViewer3D({
     return () => window.clearInterval(timer);
   }, [autoPlay, unlocked, totalPages]);
 
-  // Background music
   function toggleMusic() {
     if (!bgAudioRef.current) return;
     if (musicPlaying) {
@@ -470,7 +480,6 @@ export function FlipbookViewer3D({
     }
   }
 
-  // Fullscreen
   async function toggleFullscreen() {
     try {
       if (!document.fullscreenElement && rootRef.current) {
@@ -481,18 +490,17 @@ export function FlipbookViewer3D({
         setIsFullscreen(false);
       }
     } catch {
-      // ignore on unsupported iOS Safari
+      // ignore unsupported Safari
     }
   }
 
-  // Share link
   async function handleShare() {
     const url = `${window.location.origin}/flipbook/${album.slug}`;
     if (navigator.share) {
       try {
         await navigator.share({
           title: `${album.coupleName} — Digital E-Album`,
-          text: `Open ${album.coupleName}'s 3D Wedding Flipbook by Suraj Studio Mohandra`,
+          text: `Open ${album.coupleName}'s 3D Wedding Flipbook by ${resolvedStudioName}`,
           url,
         });
         return;
@@ -529,7 +537,6 @@ export function FlipbookViewer3D({
   const themeCfg = FLIPBOOK_THEMES[album.theme] || FLIPBOOK_THEMES["obsidian-gold"];
   const isLightTheme = album.theme === "ivory-studio";
 
-  // PIN Lock Gate
   if (!unlocked) {
     return (
       <div
@@ -569,8 +576,9 @@ export function FlipbookViewer3D({
           >
             {unlocking ? "Opening E-Album..." : "Open 3D E-Album"}
           </button>
-          <div className="text-[11px] text-neutral-500 pt-2 border-t border-white/10">
-            Powered by Suraj Studio Mohandra
+          <div className="text-[11px] text-neutral-400 pt-2 border-t border-white/10">
+            Powered by {resolvedStudioName}
+            {resolvedStudioPhone ? ` • ${resolvedStudioPhone}` : ""}
           </div>
         </form>
       </div>
@@ -599,7 +607,8 @@ export function FlipbookViewer3D({
       >
         <div className="min-w-0">
           <div className="text-[10px] tracking-[0.22em] uppercase text-amber-500 font-semibold truncate">
-            {album.subtitle || "SURAJ STUDIO MOHANDRA"}
+            {resolvedStudioName}
+            {resolvedStudioPhone ? ` • ${resolvedStudioPhone}` : ""}
           </div>
           <h1 className="text-sm sm:text-base font-bold truncate">
             {album.coupleName || album.title}
@@ -703,7 +712,6 @@ export function FlipbookViewer3D({
           dragRef.current.active = false;
         }}
       >
-        {/* Left Navigation Arrow */}
         <button
           type="button"
           onClick={flipPrev}
@@ -714,7 +722,6 @@ export function FlipbookViewer3D({
           <ChevronLeft className="w-6 h-6" />
         </button>
 
-        {/* 3D Book Container with Ambient Drop Shadow */}
         <div
           className="w-full max-w-[1160px] flex items-center justify-center transition-transform duration-200 ease-out"
           style={{
@@ -732,7 +739,6 @@ export function FlipbookViewer3D({
           />
         </div>
 
-        {/* Right Navigation Arrow */}
         <button
           type="button"
           onClick={flipNext}
@@ -744,7 +750,6 @@ export function FlipbookViewer3D({
         </button>
       </div>
 
-      {/* Thumbnail Strip Drawer */}
       {showThumbs && (
         <div className="bg-black/85 border-t border-white/15 p-3 backdrop-blur-lg z-20">
           <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
@@ -882,8 +887,16 @@ export function FlipbookViewer3D({
           </button>
         </div>
 
-        <div className="text-[11px] opacity-75 hidden lg:block">
-          Suraj Studio Mohandra
+        <div className="text-[11px] opacity-85 flex items-center gap-2 mx-auto md:mx-0">
+          <span className="font-medium text-amber-400">{resolvedStudioName}</span>
+          {resolvedStudioPhone && (
+            <a
+              href={`tel:${resolvedStudioPhone.replace(/\s+/g, "")}`}
+              className="underline hover:text-amber-300"
+            >
+              {resolvedStudioPhone}
+            </a>
+          )}
         </div>
       </footer>
     </div>

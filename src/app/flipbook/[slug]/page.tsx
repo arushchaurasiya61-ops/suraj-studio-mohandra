@@ -1,7 +1,11 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/supabase";
 import { FlipbookViewer3D } from "@/components/FlipbookViewer3D";
-import type { FlipbookRecord } from "@/lib/flipbook-types";
+import {
+  DEFAULT_STUDIO_BRANDING,
+  type FlipbookGlobalBranding,
+  type FlipbookRecord,
+} from "@/lib/flipbook-types";
 
 export const dynamic = "force-dynamic";
 
@@ -12,18 +16,27 @@ export default async function PublicFlipbookPage({
 }) {
   const { slug } = await params;
 
-  const { data, error } = await db()
-    .from("settings")
-    .select("value")
-    .like("key", "flipbook:%");
+  const [fbRes, brandRes] = await Promise.all([
+    db().from("settings").select("value").like("key", "flipbook:%"),
+    db()
+      .from("settings")
+      .select("value")
+      .eq("key", "flipbook_global_branding")
+      .maybeSingle(),
+  ]);
 
-  if (error) throw new Error(error.message);
+  if (fbRes.error) throw new Error(fbRes.error.message);
 
-  const match = ((data || []) as { value?: FlipbookRecord }[]).find(
+  const match = ((fbRes.data || []) as { value?: FlipbookRecord }[]).find(
     (r) => r.value?.slug === slug && r.value?.published
   )?.value;
 
   if (!match) notFound();
+
+  const studioBranding: FlipbookGlobalBranding = {
+    ...DEFAULT_STUDIO_BRANDING,
+    ...((brandRes.data?.value as Partial<FlipbookGlobalBranding>) || {}),
+  };
 
   const hasPin = Boolean(match.pin && match.pin.trim().length > 0);
   const safeAlbum: Omit<FlipbookRecord, "pin"> = {
@@ -31,5 +44,11 @@ export default async function PublicFlipbookPage({
     sheets: hasPin ? [] : match.sheets,
   };
 
-  return <FlipbookViewer3D initialFlipbook={safeAlbum} requiresPin={hasPin} />;
+  return (
+    <FlipbookViewer3D
+      initialFlipbook={safeAlbum}
+      studioBranding={studioBranding}
+      requiresPin={hasPin}
+    />
+  );
 }

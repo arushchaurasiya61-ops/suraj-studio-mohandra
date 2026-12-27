@@ -6,6 +6,8 @@ export interface LuxuryQrCardOptions {
   subtitle?: string;
   footerTitle?: string;
   footerSubtitle?: string;
+  studioName?: string;
+  studioPhone?: string;
   logoDataUrl?: string;
 }
 
@@ -95,7 +97,7 @@ export async function generateLuxuryQrCard(
   opts: LuxuryQrCardOptions
 ): Promise<string> {
   const W = 1000;
-  const H = 1220;
+  const H = 1340;
 
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -103,7 +105,7 @@ export async function generateLuxuryQrCard(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas context unavailable");
 
-  // Metallic gold gradient helper
+  // Metallic gold gradient
   const goldGrad = ctx.createLinearGradient(0, 0, W, H);
   goldGrad.addColorStop(0, "#f9e7a2");
   goldGrad.addColorStop(0.22, "#c89632");
@@ -111,7 +113,7 @@ export async function generateLuxuryQrCard(
   goldGrad.addColorStop(0.76, "#b98524");
   goldGrad.addColorStop(1, "#f2d67c");
 
-  // 1. Matte black card body with rounded corners
+  // 1. Matte black rounded card body
   const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
   bgGrad.addColorStop(0, "#171512");
   bgGrad.addColorStop(0.5, "#100f0d");
@@ -121,7 +123,7 @@ export async function generateLuxuryQrCard(
   ctx.fillStyle = bgGrad;
   ctx.fill();
 
-  // 2. Thick outer gold metallic border
+  // 2. Thick outer gold border
   ctx.lineWidth = 14;
   ctx.strokeStyle = goldGrad;
   ctx.stroke();
@@ -132,17 +134,17 @@ export async function generateLuxuryQrCard(
   ctx.strokeStyle = "rgba(218, 175, 84, 0.72)";
   ctx.stroke();
 
-  // 4. Top decorative gold divider line
-  const topLineGrad = ctx.createLinearGradient(110, 0, W - 110, 0);
-  topLineGrad.addColorStop(0, "rgba(218,175,84,0.25)");
-  topLineGrad.addColorStop(0.5, "rgba(246,216,130,0.85)");
-  topLineGrad.addColorStop(1, "rgba(218,175,84,0.25)");
-  ctx.fillStyle = topLineGrad;
-  ctx.fillRect(112, 108, W - 224, 3);
+  // 4. Top decorative gold line
+  const lineGrad = ctx.createLinearGradient(110, 0, W - 110, 0);
+  lineGrad.addColorStop(0, "rgba(218,175,84,0.22)");
+  lineGrad.addColorStop(0.5, "rgba(246,216,130,0.88)");
+  lineGrad.addColorStop(1, "rgba(218,175,84,0.22)");
+  ctx.fillStyle = lineGrad;
+  ctx.fillRect(112, 106, W - 224, 3);
 
-  // 5. Couple Name (auto-sized luxury serif uppercase)
+  // 5. Couple Name
   const heading = (opts.coupleName || "WEDDING ALBUM").trim().toUpperCase();
-  let fontSize = 62;
+  let fontSize = 60;
   ctx.textBaseline = "middle";
   while (fontSize > 30) {
     ctx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
@@ -151,21 +153,20 @@ export async function generateLuxuryQrCard(
   }
   ctx.fillStyle = goldGrad;
   ctx.textAlign = "center";
-  ctx.fillText(heading, W / 2, 168);
+  ctx.fillText(heading, W / 2, 162);
 
   // 6. Subtitle ("WEDDING ALBUM")
   const subText = (opts.subtitle || "WEDDING ALBUM").trim().toUpperCase();
-  ctx.font = '600 26px "Segoe UI", Arial, sans-serif';
+  ctx.font = '600 25px "Segoe UI", Arial, sans-serif';
   ctx.fillStyle = "#cfa955";
-  drawTrackedText(ctx, subText, W / 2, 224, 6);
+  drawTrackedText(ctx, subText, W / 2, 214, 6);
 
-  // 7. White QR container with gold border
+  // 7. White QR container with metallic gold frame
   const boxX = 114;
-  const boxY = 278;
+  const boxY = 262;
   const boxW = W - 228;
-  const boxH = 714;
+  const boxH = 706;
 
-  // Soft outer shadow
   ctx.save();
   ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
   ctx.shadowBlur = 28;
@@ -175,36 +176,31 @@ export async function generateLuxuryQrCard(
   ctx.fill();
   ctx.restore();
 
-  // Inner pure white pad
   drawRoundedRect(ctx, boxX + 20, boxY + 20, boxW - 40, boxH - 40, 34);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
 
-  // Gold border on QR container
   drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 48);
   ctx.lineWidth = 10;
   ctx.strokeStyle = goldGrad;
   ctx.stroke();
 
-  // 8. Generate High Error-Correction Dot-Style QR Matrix
+  // 8. High Error-Correction Dot-Style QR Matrix
   const qr = QRCode.create(opts.url, { errorCorrectionLevel: "H" });
   const moduleCount = qr.modules.size;
-  const qrSize = 592;
+  const qrSize = 588;
   const cell = qrSize / moduleCount;
   const qrOriginX = (W - qrSize) / 2;
   const qrOriginY = boxY + (boxH - qrSize) / 2;
 
-  // Clear center logo zone (~23% of QR) so dots never clash with logo
   const logoModules = Math.ceil(moduleCount * 0.24);
   const logoStart = Math.floor((moduleCount - logoModules) / 2);
   const logoEnd = logoStart + logoModules;
 
-  // Draw the 3 rounded finder eyes
   drawFinderEye(ctx, qrOriginX, qrOriginY, cell);
   drawFinderEye(ctx, qrOriginX + (moduleCount - 7) * cell, qrOriginY, cell);
   drawFinderEye(ctx, qrOriginX, qrOriginY + (moduleCount - 7) * cell, cell);
 
-  // Draw stylish rounded dots for data modules
   ctx.fillStyle = "#0a0a0a";
   const dotRadius = cell * 0.44;
   for (let r = 0; r < moduleCount; r++) {
@@ -223,7 +219,7 @@ export async function generateLuxuryQrCard(
     }
   }
 
-  // 9. Center Logo Badge (White frame + Dark rounded tile + Studio Logo)
+  // 9. Center Logo Badge
   const badgeOuter = Math.round(qrSize * 0.245);
   const badgeInner = badgeOuter - 20;
   const badgeX = W / 2 - badgeOuter / 2;
@@ -273,7 +269,6 @@ export async function generateLuxuryQrCard(
   }
 
   if (!logoDrawn) {
-    // Fallback luxury "SS" Studio Monogram
     ctx.fillStyle = goldGrad;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -284,31 +279,59 @@ export async function generateLuxuryQrCard(
     drawTrackedText(ctx, "STUDIO", W / 2, qrOriginY + qrSize / 2 + 34, 2.5);
   }
 
-  // 10. Bottom decorative divider
-  ctx.fillStyle = topLineGrad;
-  ctx.fillRect(112, 1034, W - 224, 3);
+  // 10. Divider below QR box
+  ctx.fillStyle = lineGrad;
+  ctx.fillRect(112, 1004, W - 224, 3);
 
-  // 11. Footer Title ("SCAN TO VIEW")
+  // 11. "SCAN TO VIEW" + "YOUR DIGITAL ALBUM"
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = goldGrad;
-  ctx.font = '700 56px Georgia, "Times New Roman", serif';
+  ctx.font = '700 52px Georgia, "Times New Roman", serif';
   ctx.fillText(
     (opts.footerTitle || "SCAN TO VIEW").trim().toUpperCase(),
     W / 2,
-    1092
+    1056
   );
 
-  // 12. Footer Subtitle ("YOUR DIGITAL ALBUM")
-  ctx.font = '600 24px "Segoe UI", Arial, sans-serif';
+  ctx.font = '600 22px "Segoe UI", Arial, sans-serif';
   ctx.fillStyle = "#c9a452";
   drawTrackedText(
     ctx,
     (opts.footerSubtitle || "YOUR DIGITAL ALBUM").trim().toUpperCase(),
     W / 2,
-    1146,
+    1102,
     5
   );
+
+  // 12. Studio Name & Mobile Footer Strip
+  const studioName = (opts.studioName || "SURAJ STUDIO MOHANDRA").trim().toUpperCase();
+  const studioPhone = (opts.studioPhone || "").trim();
+
+  // Subtle gold accent separator
+  const smallLine = ctx.createLinearGradient(280, 0, W - 280, 0);
+  smallLine.addColorStop(0, "rgba(218,175,84,0)");
+  smallLine.addColorStop(0.5, "rgba(246,216,130,0.75)");
+  smallLine.addColorStop(1, "rgba(218,175,84,0)");
+  ctx.fillStyle = smallLine;
+  ctx.fillRect(260, 1138, W - 520, 2);
+
+  // Auto-fit Studio Name
+  let studioSize = 30;
+  while (studioSize > 18) {
+    ctx.font = `700 ${studioSize}px Georgia, "Times New Roman", serif`;
+    if (ctx.measureText(studioName).width <= W - 180) break;
+    studioSize -= 2;
+  }
+  ctx.textAlign = "center";
+  ctx.fillStyle = goldGrad;
+  ctx.fillText(studioName, W / 2, studioPhone ? 1184 : 1202);
+
+  if (studioPhone) {
+    ctx.font = '600 25px "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = "#ead391";
+    drawTrackedText(ctx, `MOB: ${studioPhone}`, W / 2, 1230, 3);
+  }
 
   return canvas.toDataURL("image/png");
 }

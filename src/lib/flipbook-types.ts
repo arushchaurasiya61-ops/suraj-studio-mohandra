@@ -43,6 +43,18 @@ export interface FlipbookRecord {
   updatedAt: string;
 }
 
+export interface FlipbookGlobalBranding {
+  studioName: string;
+  studioPhone: string;
+  logoDataUrl?: string;
+}
+
+export const DEFAULT_STUDIO_BRANDING: FlipbookGlobalBranding = {
+  studioName: "Suraj Studio Mohandra",
+  studioPhone: "",
+  logoDataUrl: "",
+};
+
 export function slugifyFlipbook(input: string): string {
   const base = (input || "wedding-album")
     .toLowerCase()
@@ -93,6 +105,5 @@ export function getPageDimensions(format: FlipbookFormat): {
 } {
   if (format === "12x24") return { width: 520, height: 520 };
   if (format === "portrait") return { width: 460, height: 620 };
-  // 12x36 Karizma: full spread 3:1 => each half page 3:2
   return { width: 600, height: 400 };
 }

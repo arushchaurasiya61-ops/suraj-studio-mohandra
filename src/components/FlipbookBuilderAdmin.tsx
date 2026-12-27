@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { generateLuxuryQrCard } from "@/lib/qr-card-generator";
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   BookOpen,
+  Building2,
   Check,
   Copy,
   Download,
@@ -15,6 +15,7 @@ import {
   Lock,
   MessageCircle,
   Music,
+  Phone,
   Plus,
   QrCode,
   RefreshCw,
@@ -24,62 +25,18 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  DEFAULT_STUDIO_BRANDING,
   FLIPBOOK_THEMES,
   slugifyFlipbook,
   type FlipbookFormat,
+  type FlipbookGlobalBranding,
   type FlipbookRecord,
   type FlipbookSheet,
   type FlipbookSheetType,
   type FlipbookTheme,
 } from "@/lib/flipbook-types";
+import { generateLuxuryQrCard } from "@/lib/qr-card-generator";
 import { FlipbookViewer3D } from "@/components/FlipbookViewer3D";
-
-// Fast client-side sheet optimizer (keeps crisp 2400px quality while staying well under Vercel 4.5MB upload limit)
-async function optimizeSheetForUpload(
-  file: File
-): Promise<{ blob: Blob; width: number; height: number; fileName: string }> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const objectUrl = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      const maxDim = 2400;
-      let w = img.naturalWidth;
-      let h = img.naturalHeight;
-      if (w > maxDim || h > maxDim) {
-        const scale = maxDim / Math.max(w, h);
-        w = Math.round(w * scale);
-        h = Math.round(h * scale);
-      }
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        reject(new Error("Canvas not available"));
-        return;
-      }
-      ctx.drawImage(img, 0, 0, w, h);
-      canvas.toBlob(
-        (blob) => {
-          if (!blob) {
-            reject(new Error("Image compression failed"));
-            return;
-          }
-          const cleanName = file.name.replace(/\.[^/.]+$/, "") + ".webp";
-          resolve({ blob, width: w, height: h, fileName: cleanName });
-        },
-        "image/webp",
-        0.86
-      );
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(new Error(`Could not read ${file.name}`));
-    };
-    img.src = objectUrl;
-  });
-}
 
 const MONTHS = [
   { v: "01", l: "Jan" }, { v: "02", l: "Feb" }, { v: "03", l: "Mar" },
@@ -186,42 +143,123 @@ function IndianDateInput({
   );
 }
 
+async function optimizeLogoDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      const maxDim = 360;
+      let w = img.naturalWidth;
+      let h = img.naturalHeight;
+      if (w > maxDim || h > maxDim) {
+        const scale = maxDim / Math.max(w, h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return reject(new Error("Canvas unavailable"));
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      reject(new Error("Could not read logo image"));
+    };
+    img.src = objUrl;
+  });
+}
+
+async function optimizeSheetForUpload(
+  file: File
+): Promise<{ blob: Blob; width: number; height: number; fileName: string }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const maxDim = 2400;
+      let w = img.naturalWidth;
+      let h = img.naturalHeight;
+      if (w > maxDim || h > maxDim) {
+        const scale = maxDim / Math.max(w, h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        reject(new Error("Canvas not available"));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            reject(new Error("Image compression failed"));
+            return;
+          }
+          const cleanName = file.name.replace(/\.[^/.]+$/, "") + ".webp";
+          resolve({ blob, width: w, height: h, fileName: cleanName });
+        },
+        "image/webp",
+        0.86
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error(`Could not read ${file.name}`));
+    };
+    img.src = objectUrl;
+  });
+}
+
 export function FlipbookBuilderAdmin({
   initialFlipbooks,
+  initialBranding = DEFAULT_STUDIO_BRANDING,
 }: {
   initialFlipbooks: FlipbookRecord[];
+  initialBranding?: FlipbookGlobalBranding;
 }) {
   const [flipbooks, setFlipbooks] = useState<FlipbookRecord[]>(initialFlipbooks);
+  const [branding, setBranding] = useState<FlipbookGlobalBranding>(initialBranding);
+  const [savingBranding, setSavingBranding] = useState(false);
+
   const [editing, setEditing] = useState<FlipbookRecord | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
 
-  // Create form
   const [newTitle, setNewTitle] = useState("");
   const [newCouple, setNewCouple] = useState("");
   const [newDate, setNewDate] = useState(new Date().toISOString().slice(0, 10));
   const [newFormat, setNewFormat] = useState<FlipbookFormat>("12x36");
   const [creating, setCreating] = useState(false);
 
-  // Editor state
   const [saving, setSaving] = useState(false);
   const [uploadingText, setUploadingText] = useState("");
   const [toast, setToast] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState("");
-  const [qrLogo, setQrLogo] = useState("");
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [origin, setOrigin] = useState("https://suraj-studio-mohandra.vercel.app");
   const [copiedSlug, setCopiedSlug] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const savedLogo = window.localStorage.getItem("suraj_studio_qr_logo");
-      if (savedLogo) setQrLogo(savedLogo);
+      if (window.location.origin) setOrigin(window.location.origin);
+      if (!branding.logoDataUrl) {
+        const localLogo = window.localStorage.getItem("suraj_studio_qr_logo");
+        if (localLogo) {
+          setBranding((prev) => ({ ...prev, logoDataUrl: localLogo }));
+        }
+      }
     }
-    if (typeof window !== "undefined" && window.location.origin) {
-      setOrigin(window.location.origin);
-    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -237,7 +275,9 @@ export function FlipbookBuilderAdmin({
       subtitle: "WEDDING ALBUM",
       footerTitle: "SCAN TO VIEW",
       footerSubtitle: "YOUR DIGITAL ALBUM",
-      logoDataUrl: qrLogo || undefined,
+      studioName: branding.studioName || editing.subtitle || "Suraj Studio Mohandra",
+      studioPhone: branding.studioPhone || "",
+      logoDataUrl: branding.logoDataUrl || undefined,
     })
       .then((png) => {
         if (!cancelled) setQrDataUrl(png);
@@ -248,11 +288,59 @@ export function FlipbookBuilderAdmin({
     return () => {
       cancelled = true;
     };
-  }, [editing?.slug, editing?.coupleName, editing?.title, origin, qrLogo, editing]);
+  }, [
+    editing?.slug,
+    editing?.coupleName,
+    editing?.title,
+    editing?.subtitle,
+    origin,
+    branding.studioName,
+    branding.studioPhone,
+    branding.logoDataUrl,
+    editing,
+  ]);
 
   function notify(msg: string) {
     setToast(msg);
     setTimeout(() => setToast(""), 3200);
+  }
+
+  async function saveGlobalBranding(
+    nextBranding: FlipbookGlobalBranding,
+    msg = "Global Studio Branding sabhi flipbooks par save ho gaya!"
+  ) {
+    setSavingBranding(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/admin/flipbooks/branding", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(nextBranding),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not save studio branding");
+      setBranding(data.branding);
+      if (data.branding.logoDataUrl && typeof window !== "undefined") {
+        window.localStorage.setItem("suraj_studio_qr_logo", data.branding.logoDataUrl);
+      }
+      notify(msg);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to save branding");
+    } finally {
+      setSavingBranding(false);
+    }
+  }
+
+  async function handleLogoFileChange(file: File | undefined) {
+    if (!file) return;
+    try {
+      const dataUrl = await optimizeLogoDataUrl(file);
+      const next = { ...branding, logoDataUrl: dataUrl };
+      setBranding(next);
+      await saveGlobalBranding(next, "Studio logo sabhi flipbooks aur QR cards mein save ho gaya!");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Logo upload failed");
+    }
   }
 
   async function handleCreateFlipbook(e: React.FormEvent) {
@@ -269,6 +357,7 @@ export function FlipbookBuilderAdmin({
           coupleName: (newCouple || newTitle).trim(),
           eventDate: newDate,
           format: newFormat,
+          subtitle: branding.studioName || "Suraj Studio Mohandra",
         }),
       });
       const data = await res.json();
@@ -322,7 +411,6 @@ export function FlipbookBuilderAdmin({
     }
   }
 
-  // Manual multi-sheet PC upload
   async function handleUploadSheets(
     files: FileList | null,
     forcedType?: FlipbookSheetType
@@ -330,7 +418,6 @@ export function FlipbookBuilderAdmin({
     if (!files || files.length === 0 || !editing) return;
     setErrorMsg("");
 
-    // Natural filename sort (01.jpg, 02.jpg, ... 10.jpg)
     const sorted = Array.from(files).sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })
     );
@@ -354,7 +441,6 @@ export function FlipbookBuilderAdmin({
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `Upload failed for ${f.name}`);
 
-        // Auto-guess spread vs single if not forced (12x36 wide sheet has width/height >= 1.5)
         const autoType: FlipbookSheetType =
           forcedType || (opt.width / Math.max(1, opt.height) >= 1.45 ? "spread" : "single");
 
@@ -381,10 +467,7 @@ export function FlipbookBuilderAdmin({
           : [...editing.sheets, ...newlyAdded];
       const nextRecord = { ...editing, sheets: nextSheets };
       setEditing(nextRecord);
-      await saveFlipbook(
-        nextRecord,
-        `Uploaded ${newlyAdded.length} sheet(s) & saved!`
-      );
+      await saveFlipbook(nextRecord, `Uploaded ${newlyAdded.length} sheet(s) & saved!`);
     }
   }
 
@@ -439,15 +522,14 @@ export function FlipbookBuilderAdmin({
     setEditing({ ...editing, sheets: arr });
   }
 
-  // ============================================================================
-  // VIEW 1: MANUAL FLIPBOOK STUDIO EDITOR
-  // ============================================================================
   if (editing) {
     const publicUrl = `${origin}/flipbook/${editing.slug}`;
+    const studioCredit = branding.studioName || editing.subtitle || "Suraj Studio Mohandra";
+    const phoneLine = branding.studioPhone ? `\nContact: ${branding.studioPhone}` : "";
     const waShareText = encodeURIComponent(
       `Namaste! *${editing.coupleName}* ka 3D Digital Wedding E-Album ready ho gaya hai!\n\nOpen 3D Flipbook: ${publicUrl}${
         editing.pin ? `\nAlbum PIN: ${editing.pin}` : ""
-      }\n\nBest viewed with sound ON. Crafted by *Suraj Studio Mohandra*.`
+      }\n\nBest viewed with sound ON.\nCrafted by *${studioCredit}*${phoneLine}`
     );
 
     return (
@@ -489,12 +571,12 @@ export function FlipbookBuilderAdmin({
         {previewOpen && (
           <FlipbookViewer3D
             initialFlipbook={editing}
+            studioBranding={branding}
             isPreview
             onClosePreview={() => setPreviewOpen(false)}
           />
         )}
 
-        {/* Top Bar */}
         <div className="glass gold p-4 rounded-xl flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
@@ -550,9 +632,7 @@ export function FlipbookBuilderAdmin({
           </div>
         )}
 
-        {/* Settings + Share Grid */}
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-          {/* Album Identity & Format */}
           <div className="glass gold p-4 rounded-xl space-y-3">
             <div className="text-xs uppercase tracking-wider muted">
               1. Album Details &amp; Format
@@ -569,8 +649,11 @@ export function FlipbookBuilderAdmin({
                 />
               </div>
               <div>
-                <label className="text-[11px] muted block mb-1">Event Date</label>
-                <IndianDateInput value={editing.eventDate} onChange={(val) => setEditing({ ...editing, eventDate: val })} />
+                <label className="text-[11px] muted block mb-1">Event Date (DD/MM/YYYY)</label>
+                <IndianDateInput
+                  value={editing.eventDate}
+                  onChange={(val) => setEditing({ ...editing, eventDate: val })}
+                />
               </div>
             </div>
 
@@ -623,58 +706,75 @@ export function FlipbookBuilderAdmin({
             </div>
           </div>
 
-          {/* Security, Audio & Studio Branding */}
           <div className="glass gold p-4 rounded-xl space-y-3">
-            <div className="text-xs uppercase tracking-wider muted">
-              2. Security, Sound &amp; Music
+            <div className="flex items-center justify-between">
+              <div className="text-xs uppercase tracking-wider muted">
+                2. Security, Sound &amp; Studio Info
+              </div>
+              <button
+                type="button"
+                disabled={savingBranding}
+                onClick={() => void saveGlobalBranding(branding)}
+                className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 hover:bg-amber-500/30"
+              >
+                {savingBranding ? "Saving..." : "Apply to All"}
+              </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="text-[11px] muted block mb-1">
-                  Client PIN Lock (Optional)
-                </label>
+                <label className="text-[11px] muted block mb-1">Studio Name (All Flipbooks)</label>
                 <input
                   type="text"
-                  value={editing.pin || ""}
-                  onChange={(e) => setEditing({ ...editing, pin: e.target.value })}
-                  placeholder="e.g. 2027 (blank = open)"
+                  value={branding.studioName}
+                  onChange={(e) => setBranding({ ...branding, studioName: e.target.value })}
+                  placeholder="Suraj Studio Mohandra"
                   className="w-full bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
                 />
               </div>
               <div>
-                <label className="text-[11px] muted block mb-1">Studio Credit Line</label>
+                <label className="text-[11px] muted block mb-1">Studio Mobile (All Flipbooks)</label>
                 <input
                   type="text"
-                  value={editing.subtitle || ""}
-                  onChange={(e) => setEditing({ ...editing, subtitle: e.target.value })}
-                  placeholder="Suraj Studio Mohandra"
+                  value={branding.studioPhone}
+                  onChange={(e) => setBranding({ ...branding, studioPhone: e.target.value })}
+                  placeholder="e.g. +91 98765 43210"
                   className="w-full bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
                 />
               </div>
             </div>
 
-            <div>
-              <label className="text-[11px] muted block mb-1">
-                Background Wedding Music (MP3 URL or Upload)
-              </label>
-              <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-[11px] muted block mb-1">Client PIN Lock</label>
                 <input
                   type="text"
-                  value={editing.musicUrl || ""}
-                  onChange={(e) => setEditing({ ...editing, musicUrl: e.target.value })}
-                  placeholder="Paste MP3 link or upload ->"
-                  className="flex-1 bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                  value={editing.pin || ""}
+                  onChange={(e) => setEditing({ ...editing, pin: e.target.value })}
+                  placeholder="Blank = Open"
+                  className="w-full bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
                 />
-                <label className="cursor-pointer flex items-center gap-1 rounded-lg border border-amber-400/40 text-amber-200 hover:bg-amber-500/10 px-2.5 py-1.5 text-xs whitespace-nowrap">
-                  <Music className="w-3.5 h-3.5" /> MP3
+              </div>
+              <div>
+                <label className="text-[11px] muted block mb-1">Background Music</label>
+                <div className="flex items-center gap-1.5">
                   <input
-                    type="file"
-                    accept="audio/mpeg,audio/mp3,audio/*"
-                    className="hidden"
-                    onChange={(e) => void handleUploadMusic(e.target.files)}
+                    type="text"
+                    value={editing.musicUrl || ""}
+                    onChange={(e) => setEditing({ ...editing, musicUrl: e.target.value })}
+                    placeholder="MP3 URL"
+                    className="w-full bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
                   />
-                </label>
+                  <label className="cursor-pointer flex items-center gap-1 rounded-lg border border-amber-400/40 text-amber-200 hover:bg-amber-500/10 px-2 py-1.5 text-xs shrink-0">
+                    <Music className="w-3.5 h-3.5" />
+                    <input
+                      type="file"
+                      accept="audio/mpeg,audio/mp3,audio/*"
+                      className="hidden"
+                      onChange={(e) => void handleUploadMusic(e.target.files)}
+                    />
+                  </label>
+                </div>
               </div>
             </div>
 
@@ -685,7 +785,7 @@ export function FlipbookBuilderAdmin({
                   checked={editing.soundEnabled}
                   onChange={(e) => setEditing({ ...editing, soundEnabled: e.target.checked })}
                 />
-                Paper Flip Sound
+                Flip Sound
               </label>
               <label className="flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -693,7 +793,7 @@ export function FlipbookBuilderAdmin({
                   checked={editing.protectImages}
                   onChange={(e) => setEditing({ ...editing, protectImages: e.target.checked })}
                 />
-                <Shield className="w-3.5 h-3.5 text-amber-300" /> Right-Click Protect
+                <Shield className="w-3.5 h-3.5 text-amber-300" /> Protect
               </label>
               <label className="flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -701,16 +801,15 @@ export function FlipbookBuilderAdmin({
                   checked={editing.published}
                   onChange={(e) => setEditing({ ...editing, published: e.target.checked })}
                 />
-                Live / Published
+                Published
               </label>
             </div>
           </div>
 
-          {/* Client Sharing & Box Print QR */}
           <div className="glass gold p-4 rounded-xl flex gap-3 items-center justify-between">
             <div className="space-y-2.5 flex-1 min-w-0">
               <div className="text-xs uppercase tracking-wider muted">
-                3. Share &amp; Print Box QR
+                3. Share &amp; Luxury QR Card
               </div>
 
               <div className="text-[11px] bg-black/50 border border-white/10 rounded-lg p-2 truncate text-amber-200">
@@ -774,23 +873,12 @@ export function FlipbookBuilderAdmin({
                     <Download className="w-3 h-3" /> HD Card
                   </a>
                   <label className="cursor-pointer text-neutral-300 hover:text-amber-200 underline">
-                    {qrLogo ? "Change Logo" : "+ Logo"}
+                    {branding.logoDataUrl ? "Change Logo" : "+ Logo"}
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
                       className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = () => {
-                          const dataUrl = String(reader.result || "");
-                          setQrLogo(dataUrl);
-                          window.localStorage.setItem("suraj_studio_qr_logo", dataUrl);
-                          notify("Studio logo QR template mein save ho gaya!");
-                        };
-                        reader.readAsDataURL(file);
-                      }}
+                      onChange={(e) => void handleLogoFileChange(e.target.files?.[0])}
                     />
                   </label>
                 </div>
@@ -799,7 +887,6 @@ export function FlipbookBuilderAdmin({
           </div>
         </div>
 
-        {/* Manual Sheet Upload Zone */}
         <div className="glass gold p-4 rounded-xl space-y-3 border border-amber-500/30">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -866,7 +953,6 @@ export function FlipbookBuilderAdmin({
                       alt={sheet.fileName}
                       className="w-full h-full object-contain"
                     />
-                    {/* Center fold guide line for 12x36 spreads */}
                     {sheet.type === "spread" && (
                       <div className="absolute inset-y-0 left-1/2 w-px border-l border-dashed border-amber-400/70 pointer-events-none" />
                     )}
@@ -942,11 +1028,80 @@ export function FlipbookBuilderAdmin({
     );
   }
 
-  // ============================================================================
-  // VIEW 2: ALL FLIPBOOKS DASHBOARD
-  // ============================================================================
   return (
     <div className="space-y-5">
+      <div className="glass gold p-4 rounded-xl border border-amber-500/35 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-amber-400" />
+              Global Studio Branding (Applies to All Flipbooks &amp; QR Cards)
+            </h2>
+            <p className="text-xs muted">
+              Ek baar apna Studio Name, Mobile Number, aur Logo save kar dein — saari purani aur nayi flipbooks mein apne-aap aayega.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={savingBranding}
+            onClick={() => void saveGlobalBranding(branding)}
+            className="flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold px-3.5 py-2 text-xs transition"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {savingBranding ? "Saving..." : "Save for All Flipbooks"}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+          <div>
+            <label className="text-[11px] muted block mb-1">Studio Name</label>
+            <input
+              type="text"
+              value={branding.studioName}
+              onChange={(e) => setBranding({ ...branding, studioName: e.target.value })}
+              placeholder="Suraj Studio Mohandra"
+              className="w-full bg-black/55 border border-white/15 rounded-lg px-3 py-2 text-xs text-white"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] muted block mb-1 flex items-center gap-1">
+              <Phone className="w-3 h-3 text-amber-400" /> Studio Mobile Number
+            </label>
+            <input
+              type="text"
+              value={branding.studioPhone}
+              onChange={(e) => setBranding({ ...branding, studioPhone: e.target.value })}
+              placeholder="e.g. +91 98765 43210"
+              className="w-full bg-black/55 border border-white/15 rounded-lg px-3 py-2 text-xs text-white"
+            />
+          </div>
+
+          <div className="flex items-center gap-3">
+            {branding.logoDataUrl ? (
+              <img
+                src={branding.logoDataUrl}
+                alt="Studio Logo"
+                className="w-10 h-10 rounded-lg object-contain bg-black border border-amber-400/50 p-1 shrink-0"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-lg bg-black/70 border border-amber-400/40 flex items-center justify-center text-xs font-bold text-amber-300 shrink-0">
+                SS
+              </div>
+            )}
+            <label className="cursor-pointer flex-1 text-center rounded-lg border border-amber-400/45 text-amber-200 hover:bg-amber-500/10 py-2 px-3 text-xs font-medium">
+              {branding.logoDataUrl ? "Change Studio Logo" : "Upload Studio Logo (PNG)"}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => void handleLogoFileChange(e.target.files?.[0])}
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="grid grid-cols-3 gap-3 flex-1 max-w-xl">
           <div className="glass gold p-3.5 rounded-xl">
@@ -994,9 +1149,8 @@ export function FlipbookBuilderAdmin({
             No 3D Flipbooks Created Yet
           </h3>
           <p className="text-xs muted max-w-md mx-auto">
-            PhotoWeddify / Flipix jaisa luxury 3D E-Album manually banane ke liye upar
-            &quot;Create New 3D Flipbook&quot; par click karein, apni designed 12x36 Karizma
-            sheets upload karein, aur client ko QR/WhatsApp link bhejein.
+            Upar &quot;Create New 3D Flipbook&quot; par click karein, apni designed 12x36 Karizma
+            sheets upload karein, aur client ko Luxury QR Card / WhatsApp link bhejein.
           </p>
         </div>
       ) : (
@@ -1076,7 +1230,6 @@ export function FlipbookBuilderAdmin({
         </div>
       )}
 
-      {/* Create New Flipbook Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <form
@@ -1116,7 +1269,7 @@ export function FlipbookBuilderAdmin({
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-xs muted block mb-1">Wedding / Event Date</label>
+                  <label className="text-xs muted block mb-1">Wedding Date (DD/MM/YYYY)</label>
                   <IndianDateInput value={newDate} onChange={setNewDate} />
                 </div>
                 <div>
