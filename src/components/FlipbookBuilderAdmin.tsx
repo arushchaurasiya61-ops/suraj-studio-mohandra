@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import QRCode from "qrcode";
+import { generateLuxuryQrCard } from "@/lib/qr-card-generator";
 import {
   ArrowDown,
   ArrowLeft,
@@ -209,10 +209,16 @@ export function FlipbookBuilderAdmin({
   const [errorMsg, setErrorMsg] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState("");
+  const [qrLogo, setQrLogo] = useState("");
+  const [qrModalOpen, setQrModalOpen] = useState(false);
   const [origin, setOrigin] = useState("https://suraj-studio-mohandra.vercel.app");
   const [copiedSlug, setCopiedSlug] = useState(false);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const savedLogo = window.localStorage.getItem("suraj_studio_qr_logo");
+      if (savedLogo) setQrLogo(savedLogo);
+    }
     if (typeof window !== "undefined" && window.location.origin) {
       setOrigin(window.location.origin);
     }
@@ -223,11 +229,26 @@ export function FlipbookBuilderAdmin({
       setQrDataUrl("");
       return;
     }
+    let cancelled = false;
     const url = `${origin}/flipbook/${editing.slug}`;
-    QRCode.toDataURL(url, { width: 420, margin: 2 })
-      .then(setQrDataUrl)
-      .catch(() => setQrDataUrl(""));
-  }, [editing?.slug, origin, editing]);
+    generateLuxuryQrCard({
+      url,
+      coupleName: editing.coupleName || editing.title,
+      subtitle: "WEDDING ALBUM",
+      footerTitle: "SCAN TO VIEW",
+      footerSubtitle: "YOUR DIGITAL ALBUM",
+      logoDataUrl: qrLogo || undefined,
+    })
+      .then((png) => {
+        if (!cancelled) setQrDataUrl(png);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [editing?.slug, editing?.coupleName, editing?.title, origin, qrLogo, editing]);
 
   function notify(msg: string) {
     setToast(msg);
@@ -431,6 +452,40 @@ export function FlipbookBuilderAdmin({
 
     return (
       <div className="space-y-5">
+        {qrModalOpen && qrDataUrl && (
+          <div
+            className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
+            onClick={() => setQrModalOpen(false)}
+          >
+            <div
+              className="glass gold rounded-2xl p-5 max-w-sm w-full space-y-3 border border-amber-500/40 text-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <img
+                src={qrDataUrl}
+                alt="Luxury Wedding Album QR Card"
+                className="w-full h-auto rounded-xl shadow-2xl"
+              />
+              <div className="flex items-center gap-2">
+                <a
+                  href={qrDataUrl}
+                  download={`QR_Card_${editing.slug}.png`}
+                  className="flex-1 flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold py-2 text-xs"
+                >
+                  <Download className="w-4 h-4" /> Download Print-Ready PNG
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setQrModalOpen(false)}
+                  className="px-3 py-2 rounded-lg border border-white/15 text-xs text-neutral-300"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {previewOpen && (
           <FlipbookViewer3D
             initialFlipbook={editing}
@@ -697,19 +752,48 @@ export function FlipbookBuilderAdmin({
             </div>
 
             {qrDataUrl && (
-              <div className="shrink-0 text-center space-y-1">
-                <img
-                  src={qrDataUrl}
-                  alt="Flipbook QR"
-                  className="w-24 h-24 rounded-lg bg-white p-1"
-                />
-                <a
-                  href={qrDataUrl}
-                  download={`QR_${editing.slug}.png`}
-                  className="inline-flex items-center gap-1 text-[10px] text-amber-300 hover:underline"
+              <div className="shrink-0 flex flex-col items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setQrModalOpen(true)}
+                  title="Click to zoom luxury QR card"
+                  className="group relative rounded-xl overflow-hidden border border-amber-400/50 hover:border-amber-300 transition shadow-lg"
                 >
-                  <Download className="w-3 h-3" /> Print QR
-                </a>
+                  <img
+                    src={qrDataUrl}
+                    alt="Luxury Flipbook QR Card"
+                    className="w-28 h-auto block"
+                  />
+                </button>
+                <div className="flex items-center gap-2 text-[10px]">
+                  <a
+                    href={qrDataUrl}
+                    download={`QR_Card_${editing.slug}.png`}
+                    className="inline-flex items-center gap-1 text-amber-300 hover:underline font-semibold"
+                  >
+                    <Download className="w-3 h-3" /> HD Card
+                  </a>
+                  <label className="cursor-pointer text-neutral-300 hover:text-amber-200 underline">
+                    {qrLogo ? "Change Logo" : "+ Logo"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const dataUrl = String(reader.result || "");
+                          setQrLogo(dataUrl);
+                          window.localStorage.setItem("suraj_studio_qr_logo", dataUrl);
+                          notify("Studio logo QR template mein save ho gaya!");
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                </div>
               </div>
             )}
           </div>
