@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { RefreshCw, ExternalLink, Download, CheckCircle2 } from "lucide-react";
 
@@ -84,6 +84,11 @@ export function BillingSupabaseSync({
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    void handleSync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="mb-4 rounded-xl border border-amber-500/30 bg-black/50 p-3 flex flex-wrap items-center justify-between gap-3">
