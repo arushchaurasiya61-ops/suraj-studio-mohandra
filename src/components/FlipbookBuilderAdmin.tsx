@@ -12,6 +12,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  GripVertical,
   Lock,
   MessageCircle,
   Music,
@@ -248,6 +249,9 @@ export function FlipbookBuilderAdmin({
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [origin, setOrigin] = useState("https://suraj-studio-mohandra.vercel.app");
   const [copiedSlug, setCopiedSlug] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [inputFocused, setInputFocused] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -513,6 +517,22 @@ export function FlipbookBuilderAdmin({
   function updateSheet(index: number, patch: Partial<FlipbookSheet>) {
     if (!editing) return;
     const arr = editing.sheets.map((s, i) => (i === index ? { ...s, ...patch } : s));
+    setEditing({ ...editing, sheets: arr });
+  }
+
+  function reorderSheet(fromIndex: number, toIndex: number) {
+    if (!editing || fromIndex === toIndex) return;
+    if (
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= editing.sheets.length ||
+      toIndex >= editing.sheets.length
+    ) {
+      return;
+    }
+    const arr = [...editing.sheets];
+    const [moved] = arr.splice(fromIndex, 1);
+    arr.splice(toIndex, 0, moved);
     setEditing({ ...editing, sheets: arr });
   }
 
@@ -945,19 +965,55 @@ export function FlipbookBuilderAdmin({
               {editing.sheets.map((sheet, idx) => (
                 <div
                   key={sheet.id}
-                  className="rounded-xl overflow-hidden border border-white/10 bg-black/55 flex flex-col"
+                  draggable={!inputFocused}
+                  onDragStart={(e) => {
+                    setDragIndex(idx);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", String(idx));
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (dragOverIndex !== idx) setDragOverIndex(idx);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverIndex === idx) setDragOverIndex(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const raw = e.dataTransfer.getData("text/plain");
+                    const from = dragIndex !== null ? dragIndex : Number(raw);
+                    if (!Number.isNaN(from)) reorderSheet(from, idx);
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  className={`rounded-xl overflow-hidden border bg-black/55 flex flex-col transition-all ${
+                    dragIndex === idx
+                      ? "opacity-45 scale-[0.98] border-amber-400/70"
+                      : dragOverIndex === idx && dragIndex !== idx
+                        ? "border-amber-400 ring-2 ring-amber-400/70 scale-[1.02]"
+                        : "border-white/10 hover:border-amber-400/40"
+                  }`}
                 >
-                  <div className="relative h-36 bg-neutral-950 flex items-center justify-center overflow-hidden">
+                  <div
+                    className="relative h-36 bg-neutral-950 flex items-center justify-center overflow-hidden cursor-grab active:cursor-grabbing"
+                    title="Cursor se uthakar aage-peeche drop karein"
+                  >
                     <img
                       src={sheet.url}
                       alt={sheet.fileName}
-                      className="w-full h-full object-contain"
+                      draggable={false}
+                      className="w-full h-full object-contain pointer-events-none select-none"
                     />
                     {sheet.type === "spread" && (
                       <div className="absolute inset-y-0 left-1/2 w-px border-l border-dashed border-amber-400/70 pointer-events-none" />
                     )}
-                    <span className="absolute top-1.5 left-1.5 bg-black/80 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded">
-                      #{idx + 1}
+                    <span className="absolute top-1.5 left-1.5 bg-black/85 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1">
+                      <GripVertical className="w-3 h-3" /> #{idx + 1}
                     </span>
                     <span className="absolute top-1.5 right-1.5 bg-black/80 text-white text-[10px] uppercase px-2 py-0.5 rounded">
                       {sheet.type.replace("_", " ")}
@@ -968,6 +1024,8 @@ export function FlipbookBuilderAdmin({
                     <input
                       type="text"
                       value={sheet.label || ""}
+                      onFocus={() => setInputFocused(true)}
+                      onBlur={() => setInputFocused(false)}
                       onChange={(e) => updateSheet(idx, { label: e.target.value })}
                       placeholder="Chapter / Sheet name (e.g. Haldi, Baraat)"
                       className="w-full bg-black/60 border border-white/10 rounded px-2 py-1 text-xs text-white"
