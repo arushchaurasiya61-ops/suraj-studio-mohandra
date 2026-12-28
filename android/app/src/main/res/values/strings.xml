@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Suraj Studio Mohandra</string>
+    <string name="title_activity_main">Suraj Studio Mohandra</string>
+    <string name="package_name">com.surajstudio.mohandra</string>
+    <string name="custom_url_scheme">com.surajstudio.mohandra</string>
+</resources>
