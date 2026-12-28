@@ -1,4 +1,9 @@
+export type InvitationTemplateStyle =
+  | "royal-scroll-story"
+  | "royal-silk-curtain";
+
 export type InvitationThemeId =
+  | "parchment-botanical"
   | "lavender-peacock"
   | "jaipur-lotus"
   | "jodhpur-sapphire"
@@ -16,6 +21,8 @@ export interface InvitationEventItem {
   time: string;
   venue: string;
   note?: string;
+  dressCodeLabel?: string;
+  dressCodeColors?: string[];
 }
 
 export interface InvitationRsvpEntry {
@@ -30,11 +37,26 @@ export interface InvitationRsvpEntry {
   updatedAt: string;
 }
 
+export interface InvitationWishEntry {
+  id: string;
+  name: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface InvitationGuestPhoto {
+  id: string;
+  url: string;
+  uploadedBy: string;
+  createdAt: string;
+}
+
 export interface InvitationRecord {
   id: string;
   slug: string;
   published: boolean;
   views: number;
+  templateStyle?: InvitationTemplateStyle;
   theme: InvitationThemeId;
   headerMantra: string;
   groomName: string;
@@ -51,8 +73,11 @@ export interface InvitationRecord {
   whatsappNumber: string;
   guestListPin: string;
   couplePhotoUrl: string;
+  preWeddingPhotos?: string[];
   musicUrl: string;
   rsvpEnabled: boolean;
+  wishesEnabled?: boolean;
+  guestPhotosEnabled?: boolean;
   events: InvitationEventItem[];
   createdAt: string;
   updatedAt: string;
@@ -81,7 +106,37 @@ export interface InvitationThemeConfig {
   heroSky: string;
 }
 
+export const DRESS_CODE_PRESETS: { label: string; colors: string[] }[] = [
+  { label: "Yellow & White", colors: ["#e8c547", "#f7e8a4", "#ffffff"] },
+  { label: "Jewel tones & sparkle", colors: ["#2b2d5c", "#8f2448", "#d49b35"] },
+  { label: "Royal pastels", colors: ["#f4c7d0", "#c9e4de", "#f7e3af"] },
+  { label: "Mehendi emerald", colors: ["#1b6b4c", "#74b49b", "#e8c547"] },
+  { label: "Traditional red & gold", colors: ["#9e1c2e", "#d4a13f", "#f9ebd2"] },
+];
+
 export const INVITATION_THEMES: Record<InvitationThemeId, InvitationThemeConfig> = {
+  "parchment-botanical": {
+    name: "Royal Parchment & Botanical",
+    badge: "Viral Scroll",
+    isDark: false,
+    outerBg: "linear-gradient(180deg, #dcd3bc 0%, #e7e0cc 50%, #d4cab0 100%)",
+    curtainBg: "linear-gradient(135deg, #f3ecda 0%, #dfd4b8 42%, #efe7d2 74%, #cfc2a1 100%)",
+    curtainShadow: "rgba(92, 74, 42, 0.28)",
+    envelopeBg: "linear-gradient(145deg, #b89652 0%, #7c5c26 100%)",
+    cardBg: "linear-gradient(180deg, #f7f4e8 0%, #f3efe0 55%, #f8f5ea 100%)",
+    parchmentBg: "linear-gradient(180deg, #fcfaf2 0%, #f4efe0 100%)",
+    surfaceBg: "rgba(142, 114, 62, 0.08)",
+    ribbonColor: "#8b5a2b",
+    ribbonDark: "#5c3917",
+    accent: "#4d361d",
+    accentSoft: "#c2923c",
+    gold: "#c6963d",
+    textPrimary: "#3d2c19",
+    textMuted: "#7c6b54",
+    borderColor: "rgba(186, 152, 92, 0.50)",
+    petalColors: ["#d45b79", "#eab2bf", "#d9a24b", "#f4cad4"],
+    heroSky: "linear-gradient(180deg, #ece8d8 0%, #f5f0e1 55%, #e8dfc8 100%)",
+  },
   "lavender-peacock": {
     name: "Lavender Peacock Silk",
     badge: "Signature",
@@ -297,9 +352,25 @@ const FULL_MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ];
 
+const SHORT_MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
 const WEEKDAYS = [
   "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 ];
+
+export function ordinalDay(day: number): string {
+  const mod100 = day % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${day}th`;
+  switch (day % 10) {
+    case 1: return `${day}st`;
+    case 2: return `${day}nd`;
+    case 3: return `${day}rd`;
+    default: return `${day}th`;
+  }
+}
 
 export function formatInviteDate(iso?: string | null): string {
   if (!iso) return "";
@@ -307,6 +378,38 @@ export function formatInviteDate(iso?: string | null): string {
   if (!m) return iso;
   const mo = FULL_MONTHS[Number(m[2]) - 1] || m[2];
   return `${Number(m[3])} ${mo} ${m[1]}`;
+}
+
+export function formatScrollDateParts(iso?: string | null): {
+  ordinal: string;
+  shortMonth: string;
+  year: string;
+  weekday: string;
+  compact: string;
+} {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec((iso || "").trim());
+  if (!m) {
+    return {
+      ordinal: "21st",
+      shortMonth: "Feb",
+      year: "2027",
+      weekday: "Sunday",
+      compact: iso || "21st Feb 2027, Sunday",
+    };
+  }
+  const y = Number(m[1]);
+  const moIdx = Number(m[2]) - 1;
+  const d = Number(m[3]);
+  const ord = ordinalDay(d);
+  const sm = SHORT_MONTHS[moIdx] || m[2];
+  const wd = WEEKDAYS[new Date(y, moIdx, d).getDay()] || "";
+  return {
+    ordinal: ord,
+    shortMonth: sm,
+    year: String(y),
+    weekday: wd,
+    compact: `${ord} ${sm} ${y}${wd ? `, ${wd}` : ""}`,
+  };
 }
 
 export function getWeekdayName(iso?: string | null): string {
@@ -336,8 +439,8 @@ export function buildMonthCalendarGrid(iso?: string | null): {
   const monthIdx = m ? Number(m[2]) - 1 : now.getMonth();
   const highlightDay = m ? Number(m[3]) : now.getDate();
 
-  const firstDayOfMonth = new Date(year, monthIdx, 1).getDay(); // 0=Sun..6=Sat
-  const mondayOffset = (firstDayOfMonth + 6) % 7; // 0=Mon..6=Sun
+  const firstDayOfMonth = new Date(year, monthIdx, 1).getDay();
+  const mondayOffset = (firstDayOfMonth + 6) % 7;
   const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
 
   const cells: (number | null)[] = [];
@@ -357,28 +460,34 @@ export function createDefaultEvents(weddingDate: string): InvitationEventItem[] 
   const baseDate = weddingDate || new Date().toISOString().slice(0, 10);
   return [
     {
-      id: "ev-haldi",
-      title: "Haldi & Mehendi",
+      id: "ev-sangeet",
+      title: "Sangeet",
       date: baseDate,
-      time: "11:00 AM onwards",
-      venue: "Family Residence",
-      note: "Yellow & festive traditional attire",
+      time: "07:00 PM onwards",
+      venue: "Main Lawn",
+      note: "A night of song, dance, laughter and unforgettable memories",
+      dressCodeLabel: "Jewel tones & sparkle",
+      dressCodeColors: ["#2b2d5c", "#8f2448", "#d49b35"],
     },
     {
-      id: "ev-sangeet",
-      title: "Sangeet & Ring Ceremony",
+      id: "ev-haldi",
+      title: "Haldi",
       date: baseDate,
-      time: "06:30 PM onwards",
-      venue: "Main Lawn",
-      note: "Music, dance & celebrations",
+      time: "11:00 AM onwards",
+      venue: "Courtyard / Poolside",
+      note: "Join us for a bright and joyful morning filled with turmeric and smiles",
+      dressCodeLabel: "Yellow & White",
+      dressCodeColors: ["#e8c547", "#f7e8a4", "#ffffff"],
     },
     {
       id: "ev-wedding",
-      title: "Baraat & Shubh Vivah",
+      title: "Shubh Vivah",
       date: baseDate,
-      time: "08:00 PM onwards",
+      time: "07:00 PM onwards",
       venue: "Wedding Garden",
-      note: "Dinner & blessings",
+      note: "Baraat & Varmala followed by dinner and blessings",
+      dressCodeLabel: "Royal pastels",
+      dressCodeColors: ["#f4c7d0", "#c9e4de", "#f7e3af"],
     },
   ];
 }

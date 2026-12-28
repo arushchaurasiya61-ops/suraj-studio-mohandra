@@ -1,8 +1,10 @@
 import { db } from "@/lib/supabase";
 import { InvitationsAdmin } from "@/components/InvitationsAdmin";
 import type {
+  InvitationGuestPhoto,
   InvitationRecord,
   InvitationRsvpEntry,
+  InvitationWishEntry,
 } from "@/lib/invitation-types";
 import {
   DEFAULT_STUDIO_BRANDING,
@@ -17,27 +19,27 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function AdminInvitationsPage() {
-  const [invRes, rsvpRes, brandRes, settingsRes] = await Promise.all([
-    db()
-      .from("settings")
-      .select("value,updated_at")
-      .like("key", "invitation:%")
-      .order("updated_at", { ascending: false }),
-    db()
-      .from("settings")
-      .select("key,value")
-      .like("key", "invitation_rsvps:%"),
-    db()
-      .from("settings")
-      .select("value")
-      .eq("key", "flipbook_global_branding")
-      .maybeSingle(),
-    db()
-      .from("settings")
-      .select("value")
-      .eq("key", STUDIO_SETTINGS_KEY)
-      .maybeSingle(),
-  ]);
+  const [invRes, rsvpRes, wishesRes, photosRes, brandRes, settingsRes] =
+    await Promise.all([
+      db()
+        .from("settings")
+        .select("value,updated_at")
+        .like("key", "invitation:%")
+        .order("updated_at", { ascending: false }),
+      db().from("settings").select("key,value").like("key", "invitation_rsvps:%"),
+      db().from("settings").select("key,value").like("key", "invitation_wishes:%"),
+      db().from("settings").select("key,value").like("key", "invitation_photos:%"),
+      db()
+        .from("settings")
+        .select("value")
+        .eq("key", "flipbook_global_branding")
+        .maybeSingle(),
+      db()
+        .from("settings")
+        .select("value")
+        .eq("key", STUDIO_SETTINGS_KEY)
+        .maybeSingle(),
+    ]);
 
   if (invRes.error) throw new Error(invRes.error.message);
 
@@ -52,6 +54,22 @@ export default async function AdminInvitationsPage() {
     const id = row.key.replace("invitation_rsvps:", "");
     initialRsvpMap[id] = Array.isArray(row.value)
       ? (row.value as InvitationRsvpEntry[])
+      : [];
+  }
+
+  const initialWishesMap: Record<string, InvitationWishEntry[]> = {};
+  for (const row of (wishesRes.data || []) as { key: string; value?: unknown }[]) {
+    const id = row.key.replace("invitation_wishes:", "");
+    initialWishesMap[id] = Array.isArray(row.value)
+      ? (row.value as InvitationWishEntry[])
+      : [];
+  }
+
+  const initialGuestPhotosMap: Record<string, InvitationGuestPhoto[]> = {};
+  for (const row of (photosRes.data || []) as { key: string; value?: unknown }[]) {
+    const id = row.key.replace("invitation_photos:", "");
+    initialGuestPhotosMap[id] = Array.isArray(row.value)
+      ? (row.value as InvitationGuestPhoto[])
       : [];
   }
 
@@ -74,8 +92,8 @@ export default async function AdminInvitationsPage() {
         <div>
           <h1>Digital Wedding Invitations</h1>
           <p className="muted">
-            Create animated mobile wedding cards with envelope reveal, petals, countdown, Google
-            Maps, live RSVP headcount & luxury QR cards.
+            Build interactive Royal Scroll & Silk Curtain wedding cards with Dress Codes,
+            Pre-Wedding Lightbox, Live Wishes Wall, Guest Photo Album & RSVP.
           </p>
         </div>
       </div>
@@ -83,6 +101,8 @@ export default async function AdminInvitationsPage() {
       <InvitationsAdmin
         initialInvitations={invitations}
         initialRsvpMap={initialRsvpMap}
+        initialWishesMap={initialWishesMap}
+        initialGuestPhotosMap={initialGuestPhotosMap}
         branding={branding}
       />
     </>

@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Camera,
   Check,
   Copy,
   Download,
@@ -12,6 +13,7 @@ import {
   Eye,
   Heart,
   MessageCircle,
+  MessageSquareHeart,
   Music,
   Plus,
   Save,
@@ -22,17 +24,21 @@ import {
   X,
 } from "lucide-react";
 import {
+  DRESS_CODE_PRESETS,
   INVITATION_THEMES,
   formatInviteDate,
   slugifyInvite,
   type InvitationEventItem,
+  type InvitationGuestPhoto,
   type InvitationRecord,
   type InvitationRsvpEntry,
+  type InvitationTemplateStyle,
   type InvitationThemeId,
+  type InvitationWishEntry,
 } from "@/lib/invitation-types";
 import { generateLuxuryQrCard } from "@/lib/qr-card-generator";
 import type { FlipbookGlobalBranding } from "@/lib/flipbook-types";
-import { WeddingInviteClient } from "@/components/WeddingInviteClient";
+import { InviteRenderer } from "@/components/InviteRenderer";
 
 const MONTHS = [
   { v: "01", l: "Jan" }, { v: "02", l: "Feb" }, { v: "03", l: "Mar" },
@@ -128,13 +134,13 @@ function IndianDateField({
   );
 }
 
-async function optimizeCouplePhoto(file: File): Promise<Blob> {
+async function optimizeUploadImage(file: File): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const u = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(u);
-      const maxDim = 1200;
+      const maxDim = 1400;
       let w = img.naturalWidth;
       let h = img.naturalHeight;
       if (w > maxDim || h > maxDim) {
@@ -151,7 +157,7 @@ async function optimizeCouplePhoto(file: File): Promise<Blob> {
       c.toBlob(
         (b) => (b ? resolve(b) : reject(new Error("Compression failed"))),
         "image/webp",
-        0.86
+        0.85
       );
     };
     img.onerror = () => {
@@ -165,23 +171,35 @@ async function optimizeCouplePhoto(file: File): Promise<Blob> {
 export function InvitationsAdmin({
   initialInvitations,
   initialRsvpMap,
+  initialWishesMap,
+  initialGuestPhotosMap,
   branding,
 }: {
   initialInvitations: InvitationRecord[];
   initialRsvpMap: Record<string, InvitationRsvpEntry[]>;
+  initialWishesMap: Record<string, InvitationWishEntry[]>;
+  initialGuestPhotosMap: Record<string, InvitationGuestPhoto[]>;
   branding: FlipbookGlobalBranding;
 }) {
   const [invitations, setInvitations] = useState<InvitationRecord[]>(initialInvitations);
   const [rsvpMap, setRsvpMap] = useState<Record<string, InvitationRsvpEntry[]>>(initialRsvpMap);
+  const [wishesMap, setWishesMap] =
+    useState<Record<string, InvitationWishEntry[]>>(initialWishesMap);
+  const [guestPhotosMap, setGuestPhotosMap] =
+    useState<Record<string, InvitationGuestPhoto[]>>(initialGuestPhotosMap);
+
   const [editing, setEditing] = useState<InvitationRecord | null>(null);
-  const [editorTab, setEditorTab] = useState<"details" | "events" | "rsvps">("details");
+  const [editorTab, setEditorTab] = useState<
+    "details" | "events" | "prewedding" | "rsvps" | "guestbook"
+  >("details");
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newGroom, setNewGroom] = useState("");
   const [newBride, setNewBride] = useState("");
   const [newDate, setNewDate] = useState(new Date().toISOString().slice(0, 10));
   const [newVenue, setNewVenue] = useState("");
-  const [newTheme, setNewTheme] = useState<InvitationThemeId>("lavender-peacock");
+  const [newStyle, setNewStyle] = useState<InvitationTemplateStyle>("royal-scroll-story");
+  const [newTheme, setNewTheme] = useState<InvitationThemeId>("parchment-botanical");
   const [creating, setCreating] = useState(false);
 
   const [saving, setSaving] = useState(false);
@@ -210,7 +228,7 @@ export function InvitationsAdmin({
       coupleName: `${editing.groomName} WEDS ${editing.brideName}`,
       subtitle: "WEDDING INVITATION",
       footerTitle: "SCAN FOR INVITE",
-      footerSubtitle: "EVENTS • MAPS • RSVP",
+      footerSubtitle: "EVENTS • MAPS • ALBUM",
       studioName: branding.studioName || "Suraj Studio Mohandra",
       studioPhone: branding.studioPhone || "",
       logoDataUrl: branding.logoDataUrl || undefined,
@@ -245,6 +263,7 @@ export function InvitationsAdmin({
           brideName: newBride.trim(),
           weddingDate: newDate,
           venueName: newVenue.trim() || "Wedding Garden, Mohandra",
+          templateStyle: newStyle,
           theme: newTheme,
         }),
       });
@@ -253,13 +272,15 @@ export function InvitationsAdmin({
       const created: InvitationRecord = data.invitation;
       setInvitations((prev) => [created, ...prev]);
       setRsvpMap((prev) => ({ ...prev, [created.id]: [] }));
+      setWishesMap((prev) => ({ ...prev, [created.id]: [] }));
+      setGuestPhotosMap((prev) => ({ ...prev, [created.id]: [] }));
       setEditing(created);
       setEditorTab("details");
       setCreateOpen(false);
       setNewGroom("");
       setNewBride("");
       setNewVenue("");
-      notify("Digital Wedding Invitation created! Details customize karke publish karein.");
+      notify("Digital Wedding Invitation created!");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Create failed");
     } finally {
@@ -294,9 +315,7 @@ export function InvitationsAdmin({
       return;
     }
     try {
-      const res = await fetch(`/api/admin/invitations/${inv.id}`, {
-        method: "DELETE",
-      });
+      const res = await fetch(`/api/admin/invitations/${inv.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Delete failed");
       setInvitations((prev) => prev.filter((x) => x.id !== inv.id));
       if (editing?.id === inv.id) setEditing(null);
@@ -313,7 +332,7 @@ export function InvitationsAdmin({
     try {
       let uploadFile: File = file;
       if (kind === "photo") {
-        const blob = await optimizeCouplePhoto(file);
+        const blob = await optimizeUploadImage(file);
         uploadFile = new File([blob], "couple.webp", { type: "image/webp" });
       } else if (file.size > 4.2 * 1024 * 1024) {
         throw new Error("MP3 file 4MB se chhoti rakhein.");
@@ -337,12 +356,81 @@ export function InvitationsAdmin({
       setEditing(next);
       await handleSave(
         next,
-        kind === "photo" ? "Couple photo uploaded!" : "Invitation music uploaded!"
+        kind === "photo" ? "Couple photo uploaded!" : "Music uploaded!"
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading("");
+    }
+  }
+
+  async function handleUploadPreWeddingBatch(files: FileList | null) {
+    if (!files || files.length === 0 || !editing) return;
+    const list = Array.from(files).slice(0, 12);
+    setErrorMsg("");
+    const addedUrls: string[] = [];
+
+    try {
+      for (let i = 0; i < list.length; i++) {
+        setUploading(`Uploading pre-wedding photo ${i + 1}/${list.length}...`);
+        const blob = await optimizeUploadImage(list[i]);
+        const form = new FormData();
+        form.append(
+          "file",
+          new File([blob], `prewedding-${i}.webp`, { type: "image/webp" })
+        );
+        form.append("inviteId", editing.id);
+        form.append("kind", "prewedding");
+        const res = await fetch("/api/admin/invitations/upload", {
+          method: "POST",
+          body: form,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Upload failed");
+        if (data.url) addedUrls.push(data.url);
+      }
+
+      const next: InvitationRecord = {
+        ...editing,
+        preWeddingPhotos: [...(editing.preWeddingPhotos || []), ...addedUrls],
+      };
+      setEditing(next);
+      await handleSave(next, `${addedUrls.length} pre-wedding photo(s) uploaded!`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploading("");
+    }
+  }
+
+  async function handleDeleteWish(inv: InvitationRecord, wishId: string) {
+    try {
+      const res = await fetch(
+        `/api/invitations/${inv.slug}/wishes?id=${encodeURIComponent(wishId)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Delete failed");
+      setWishesMap((prev) => ({ ...prev, [inv.id]: data.wishes || [] }));
+      notify("Wish removed.");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Delete failed");
+    }
+  }
+
+  async function handleDeleteGuestPhoto(inv: InvitationRecord, photoId: string) {
+    try {
+      const res = await fetch(
+        `/api/invitations/${inv.slug}/guest-photos?id=${encodeURIComponent(photoId)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Delete failed");
+      setGuestPhotosMap((prev) => ({ ...prev, [inv.id]: data.photos || [] }));
+      notify("Guest photo removed.");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Delete failed");
     }
   }
 
@@ -376,12 +464,16 @@ export function InvitationsAdmin({
   if (editing) {
     const inviteUrl = `${origin}/invite/${editing.slug}`;
     const rsvps = rsvpMap[editing.id] || [];
+    const wishes = wishesMap[editing.id] || [];
+    const guestPhotos = guestPhotosMap[editing.id] || [];
+    const prePhotos = editing.preWeddingPhotos || [];
+
     const totalConfirmedGuests = rsvps
       .filter((r) => r.attending === "yes")
       .reduce((s, r) => s + Number(r.guests || 1), 0);
 
     const waShareText = encodeURIComponent(
-      `${editing.headerMantra || "|| श्री गणेशाय नमः ||"}\n\nYou are cordially invited to the wedding celebration of *${editing.groomName} & ${editing.brideName}* on *${formatInviteDate(editing.weddingDate)}* at *${editing.venueName}*.\n\nOpen Digital Wedding Card (Maps + Events + RSVP):\n${inviteUrl}`
+      `${editing.headerMantra}\n\nYou are cordially invited to the wedding celebration of *${editing.groomName} & ${editing.brideName}* on *${formatInviteDate(editing.weddingDate)}* at *${editing.venueName}*.\n\nOpen Interactive Wedding Card (Events, Dress Code, Maps, Wishes & Photo Album):\n${inviteUrl}`
     );
 
     const moveEvent = (idx: number, dir: -1 | 1) => {
@@ -412,10 +504,12 @@ export function InvitationsAdmin({
             >
               <X className="w-4 h-4" /> Close Preview
             </button>
-            <WeddingInviteClient
+            <InviteRenderer
               invitation={{ ...editing, hasGuestPin: Boolean(editing.guestListPin) }}
               studioName={branding.studioName || "Suraj Studio Mohandra"}
               studioPhone={branding.studioPhone || ""}
+              initialWishes={wishes}
+              initialGuestPhotos={guestPhotos}
               isPreview
             />
           </div>
@@ -436,8 +530,8 @@ export function InvitationsAdmin({
                 {editing.groomName} & {editing.brideName}
               </h2>
               <div className="text-xs muted">
-                /invite/{editing.slug} • {editing.views || 0} views • {totalConfirmedGuests}{" "}
-                confirmed guests
+                /invite/{editing.slug} • {editing.views || 0} views • {wishes.length} wishes •{" "}
+                {guestPhotos.length} guest photos
               </div>
             </div>
           </div>
@@ -478,11 +572,11 @@ export function InvitationsAdmin({
           </div>
         )}
 
-        {/* Share + QR Card Bar */}
+        {/* Share + QR Bar */}
         <div className="glass gold p-4 rounded-xl flex flex-wrap items-center justify-between gap-4 border border-amber-500/30">
           <div className="space-y-2 flex-1 min-w-[240px]">
             <div className="text-xs uppercase tracking-wider text-amber-300 font-semibold">
-              Share Digital Wedding Invitation
+              Share Interactive Wedding Invitation
             </div>
             <div className="text-xs bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-amber-200 truncate">
               {inviteUrl}
@@ -541,16 +635,18 @@ export function InvitationsAdmin({
         <div className="flex flex-wrap gap-2">
           {(
             [
-              ["details", "1. Couple, Theme & Venue"],
-              ["events", `2. Wedding Events (${editing.events.length})`],
-              ["rsvps", `3. Live RSVPs (${rsvps.length} / ${totalConfirmedGuests} Guests)`],
+              ["details", "1. Layout, Theme & Venue"],
+              ["events", `2. Events & Dress Code (${editing.events.length})`],
+              ["prewedding", `3. Pre-Wedding Photos (${prePhotos.length})`],
+              ["guestbook", `4. Wishes (${wishes.length}) & Guest Album (${guestPhotos.length})`],
+              ["rsvps", `5. RSVPs (${totalConfirmedGuests} Guests)`],
             ] as const
           ).map(([id, label]) => (
             <button
               key={id}
               type="button"
               onClick={() => setEditorTab(id)}
-              className={`px-3.5 py-2 rounded-lg text-xs border transition ${
+              className={`px-3 py-2 rounded-lg text-xs border transition ${
                 editorTab === id
                   ? "bg-amber-500 text-black border-amber-400 font-semibold"
                   : "border-white/15 text-neutral-300 hover:border-amber-400/50"
@@ -561,12 +657,58 @@ export function InvitationsAdmin({
           ))}
         </div>
 
-        {/* TAB 1: DETAILS */}
+        {/* TAB 1: LAYOUT, THEME & DETAILS */}
         {editorTab === "details" && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="glass gold p-4 rounded-xl space-y-3">
+            <div className="glass gold p-4 rounded-xl space-y-3.5">
               <h3 className="text-xs uppercase tracking-wider text-amber-300 font-semibold">
-                Couple & Theme
+                Choose Interactive Card Layout (2 Viral Designs)
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditing({ ...editing, templateStyle: "royal-scroll-story" })
+                  }
+                  className={`p-3 rounded-xl border text-left transition ${
+                    editing.templateStyle === "royal-scroll-story"
+                      ? "border-amber-400 bg-amber-500/15 ring-1 ring-amber-400"
+                      : "border-white/15 bg-black/40 hover:border-white/30"
+                  }`}
+                >
+                  <div className="text-xs font-bold text-amber-200">
+                    Royal Scroll Story (New Viral)
+                  </div>
+                  <div className="text-[11px] muted mt-1">
+                    Ganesh Lotus + Unrolling Scroll + Dress Code Swatches + Pre-Wedding +
+                    Wishes Wall + Guest Photo Album
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditing({ ...editing, templateStyle: "royal-silk-curtain" })
+                  }
+                  className={`p-3 rounded-xl border text-left transition ${
+                    (editing.templateStyle || "royal-silk-curtain") === "royal-silk-curtain"
+                      ? "border-amber-400 bg-amber-500/15 ring-1 ring-amber-400"
+                      : "border-white/15 bg-black/40 hover:border-white/30"
+                  }`}
+                >
+                  <div className="text-xs font-bold text-amber-200">
+                    Silk Curtain & Double Doors
+                  </div>
+                  <div className="text-[11px] muted mt-1">
+                    Tap-to-Untie Satin Bow Curtain + Ganesh Reveal + Palace Arch + Double
+                    Doors + Embroidery Hoop Calendar
+                  </div>
+                </button>
+              </div>
+
+              <h3 className="text-xs uppercase tracking-wider text-amber-300 font-semibold pt-1">
+                10 Luxury Themes
               </h3>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -585,7 +727,7 @@ export function InvitationsAdmin({
                       }`}
                     >
                       <div
-                        className="h-5 w-full rounded mb-1.5 border border-white/20"
+                        className="h-5 w-full rounded mb-1 border border-white/20"
                         style={{ background: cfg.curtainBg }}
                       />
                       <div className="truncate">{cfg.name}</div>
@@ -594,9 +736,9 @@ export function InvitationsAdmin({
                 })}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 <div>
-                  <label className="text-[11px] muted block mb-1">Header Mantra / Blessing</label>
+                  <label className="text-[11px] muted block mb-1">Header Mantra</label>
                   <input
                     type="text"
                     value={editing.headerMantra}
@@ -617,7 +759,7 @@ export function InvitationsAdmin({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="text-[11px] muted block mb-1">Groom Name</label>
                   <input
@@ -628,19 +770,6 @@ export function InvitationsAdmin({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] muted block mb-1">Groom Parents (Optional)</label>
-                  <input
-                    type="text"
-                    value={editing.groomParents}
-                    onChange={(e) => setEditing({ ...editing, groomParents: e.target.value })}
-                    placeholder="S/o Shri ... & Smt ..."
-                    className="w-full bg-black/55 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
                   <label className="text-[11px] muted block mb-1">Bride Name</label>
                   <input
                     type="text"
@@ -649,8 +778,21 @@ export function InvitationsAdmin({
                     className="w-full bg-black/55 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
                   />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-[11px] muted block mb-1">Bride Parents (Optional)</label>
+                  <label className="text-[11px] muted block mb-1">Groom Parents</label>
+                  <input
+                    type="text"
+                    value={editing.groomParents}
+                    onChange={(e) => setEditing({ ...editing, groomParents: e.target.value })}
+                    placeholder="S/o Shri ... & Smt ..."
+                    className="w-full bg-black/55 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] muted block mb-1">Bride Parents</label>
                   <input
                     type="text"
                     value={editing.brideParents}
@@ -659,16 +801,6 @@ export function InvitationsAdmin({
                     className="w-full bg-black/55 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] muted block mb-1">Invitation Message</label>
-                <textarea
-                  rows={3}
-                  value={editing.inviteMessage}
-                  onChange={(e) => setEditing({ ...editing, inviteMessage: e.target.value })}
-                  className="w-full bg-black/55 border border-white/15 rounded-lg p-2.5 text-xs text-white"
-                />
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -681,7 +813,7 @@ export function InvitationsAdmin({
                 )}
                 <label className="cursor-pointer flex items-center gap-1.5 rounded-lg border border-amber-400/45 text-amber-200 hover:bg-amber-500/10 px-3 py-1.5 text-xs">
                   <Upload className="w-3.5 h-3.5" />
-                  {editing.couplePhotoUrl ? "Change Couple Photo" : "Upload Couple Photo"}
+                  {editing.couplePhotoUrl ? "Change Hero Photo" : "Upload Couple Photo"}
                   <input
                     type="file"
                     accept="image/*"
@@ -705,7 +837,7 @@ export function InvitationsAdmin({
 
             <div className="glass gold p-4 rounded-xl space-y-3">
               <h3 className="text-xs uppercase tracking-wider text-amber-300 font-semibold">
-                Date, Venue, Maps & RSVP Settings
+                Date, Venue, Maps & Interactive Features
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -724,7 +856,6 @@ export function InvitationsAdmin({
                     type="text"
                     value={editing.weddingTime}
                     onChange={(e) => setEditing({ ...editing, weddingTime: e.target.value })}
-                    placeholder="07:00 PM onwards"
                     className="w-full bg-black/55 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
                   />
                 </div>
@@ -737,7 +868,6 @@ export function InvitationsAdmin({
                     type="text"
                     value={editing.venueName}
                     onChange={(e) => setEditing({ ...editing, venueName: e.target.value })}
-                    placeholder="Aannpoorna Garden, Mohandra"
                     className="w-full bg-black/55 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
                   />
                 </div>
@@ -772,11 +902,19 @@ export function InvitationsAdmin({
                 />
               </div>
 
+              <div>
+                <label className="text-[11px] muted block mb-1">Invitation Message</label>
+                <textarea
+                  rows={2}
+                  value={editing.inviteMessage}
+                  onChange={(e) => setEditing({ ...editing, inviteMessage: e.target.value })}
+                  className="w-full bg-black/55 border border-white/15 rounded-lg p-2 text-xs text-white"
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-[11px] muted block mb-1">
-                    Host WhatsApp (for Guest RSVP Reply)
-                  </label>
+                  <label className="text-[11px] muted block mb-1">Host WhatsApp (RSVP/Wishes)</label>
                   <input
                     type="text"
                     value={editing.whatsappNumber}
@@ -786,27 +924,44 @@ export function InvitationsAdmin({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] muted block mb-1">
-                    Host Guest List PIN
-                  </label>
+                  <label className="text-[11px] muted block mb-1">Host Guest List PIN</label>
                   <input
                     type="text"
                     value={editing.guestListPin}
                     onChange={(e) => setEditing({ ...editing, guestListPin: e.target.value })}
-                    placeholder="e.g. shivam2027"
                     className="w-full bg-black/55 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
                   />
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-4 pt-2 text-xs">
+              <div className="grid grid-cols-2 gap-2 pt-2 text-xs">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editing.wishesEnabled !== false}
+                    onChange={(e) =>
+                      setEditing({ ...editing, wishesEnabled: e.target.checked })
+                    }
+                  />
+                  Send Wishes Wall
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editing.guestPhotosEnabled !== false}
+                    onChange={(e) =>
+                      setEditing({ ...editing, guestPhotosEnabled: e.target.checked })
+                    }
+                  />
+                  Guest Photo Album Upload
+                </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={editing.rsvpEnabled}
                     onChange={(e) => setEditing({ ...editing, rsvpEnabled: e.target.checked })}
                   />
-                  Enable Guest RSVP Form
+                  Guest RSVP Form
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -821,7 +976,7 @@ export function InvitationsAdmin({
           </div>
         )}
 
-        {/* TAB 2: EVENTS */}
+        {/* TAB 2: EVENTS & DRESS CODE COLOUR SWATCHES */}
         {editorTab === "events" && (
           <div className="space-y-3">
             <div className="flex justify-end">
@@ -838,7 +993,9 @@ export function InvitationsAdmin({
                         date: editing.weddingDate,
                         time: "07:30 PM onwards",
                         venue: editing.venueName,
-                        note: "",
+                        note: "Dinner, music & celebration",
+                        dressCodeLabel: "Royal pastels",
+                        dressCodeColors: ["#f4c7d0", "#c9e4de", "#f7e3af"],
                       },
                     ],
                   })
@@ -892,7 +1049,7 @@ export function InvitationsAdmin({
 
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
                   <div>
-                    <label className="text-[11px] muted block mb-1">Ceremony Title</label>
+                    <label className="text-[11px] muted block mb-1">Title</label>
                     <input
                       type="text"
                       value={ev.title}
@@ -927,22 +1084,207 @@ export function InvitationsAdmin({
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-[11px] muted block mb-1">Dress Code / Note (Optional)</label>
-                  <input
-                    type="text"
-                    value={ev.note || ""}
-                    onChange={(e) => updateEvent(idx, { note: e.target.value })}
-                    placeholder="e.g. Yellow Traditional Wear"
-                    className="w-full bg-black/55 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
-                  />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] muted block mb-1">Description / Tagline</label>
+                    <input
+                      type="text"
+                      value={ev.note || ""}
+                      onChange={(e) => updateEvent(idx, { note: e.target.value })}
+                      className="w-full bg-black/55 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] muted block mb-1">
+                      Dress Code / Colour Theme Label
+                    </label>
+                    <input
+                      type="text"
+                      value={ev.dressCodeLabel || ""}
+                      onChange={(e) => updateEvent(idx, { dressCodeLabel: e.target.value })}
+                      placeholder="e.g. Yellow & White"
+                      className="w-full bg-black/55 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-[11px] muted">Quick Colour Swatch Presets:</span>
+                  {DRESS_CODE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() =>
+                        updateEvent(idx, {
+                          dressCodeLabel: preset.label,
+                          dressCodeColors: preset.colors,
+                        })
+                      }
+                      className="flex items-center gap-1.5 rounded-full border border-white/15 hover:border-amber-400/60 px-2.5 py-1 text-[11px] text-neutral-200"
+                    >
+                      <span className="flex items-center">
+                        {preset.colors.map((hex, ci) => (
+                          <span
+                            key={ci}
+                            className="w-3 h-3 rounded-full border border-black/40 -ml-0.5 first:ml-0"
+                            style={{ background: hex }}
+                          />
+                        ))}
+                      </span>
+                      {preset.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             ))}
           </div>
         )}
 
-        {/* TAB 3: RSVPs */}
+        {/* TAB 3: PRE-WEDDING PHOTOS CAROUSEL */}
+        {editorTab === "prewedding" && (
+          <div className="glass gold p-5 rounded-xl space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-white">
+                  Pre-Wedding Shoot Gallery ({prePhotos.length} photos)
+                </h3>
+                <p className="text-xs muted">
+                  Yeh photos Royal Scroll invitation ke swipeable "Pre-Wedding Shoot"
+                  carousel aur fullscreen lightbox mein dikhengi.
+                </p>
+              </div>
+
+              <label className="cursor-pointer flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold px-3.5 py-2 text-xs">
+                <Upload className="w-3.5 h-3.5" /> Upload Pre-Wedding Photos
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => void handleUploadPreWeddingBatch(e.target.files)}
+                />
+              </label>
+            </div>
+
+            {prePhotos.length === 0 ? (
+              <div className="py-10 text-center text-xs muted border border-dashed border-white/15 rounded-xl">
+                Abhi koi pre-wedding photo upload nahi hui hai. 4–8 couple photos upload karein!
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {prePhotos.map((url, idx) => (
+                  <div
+                    key={`${url}-${idx}`}
+                    className="relative rounded-xl overflow-hidden border border-white/15 aspect-[4/5] bg-black"
+                  >
+                    <img
+                      src={url}
+                      alt={`Pre-wedding ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextList = prePhotos.filter((_, i) => i !== idx);
+                        const next = { ...editing, preWeddingPhotos: nextList };
+                        setEditing(next);
+                        void handleSave(next, "Removed pre-wedding photo.");
+                      }}
+                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 4: LIVE WISHES & GUEST UPLOADED ALBUM */}
+        {editorTab === "guestbook" && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="glass gold p-4 rounded-xl space-y-3">
+              <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+                <MessageSquareHeart className="w-4 h-4 text-amber-400" />
+                Live Wishes Wall ({wishes.length})
+              </h3>
+              {wishes.length === 0 ? (
+                <div className="text-xs muted py-6 text-center">
+                  Abhi koi guest wish nahi aayi hai.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+                  {wishes.map((w) => (
+                    <div
+                      key={w.id}
+                      className="p-3 rounded-lg bg-black/45 border border-white/10 flex items-start justify-between gap-2"
+                    >
+                      <div>
+                        <div className="text-xs text-neutral-100">“{w.message}”</div>
+                        <div className="text-[11px] text-amber-300 mt-1">— {w.name}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteWish(editing, w.id)}
+                        className="p-1 rounded text-red-400 hover:bg-red-500/20 shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="glass gold p-4 rounded-xl space-y-3">
+              <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+                <Camera className="w-4 h-4 text-emerald-400" />
+                Guest Uploaded Photos ({guestPhotos.length})
+              </h3>
+              {guestPhotos.length === 0 ? (
+                <div className="text-xs muted py-6 text-center">
+                  Guests jab shaadi ki photos upload karenge toh yahan live dikhengi.
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2 max-h-96 overflow-y-auto pr-1">
+                  {guestPhotos.map((gp) => (
+                    <div
+                      key={gp.id}
+                      className="relative aspect-square rounded-lg overflow-hidden border border-white/15 bg-black"
+                    >
+                      <img
+                        src={gp.url}
+                        alt={gp.uploadedBy}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute top-1 right-1 flex gap-1">
+                        <a
+                          href={gp.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="p-1 rounded bg-black/70 text-white"
+                          title="Open full image"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteGuestPhoto(editing, gp.id)}
+                          className="p-1 rounded bg-red-600/85 text-white"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: RSVPs */}
         {editorTab === "rsvps" && (
           <div className="glass gold p-4 rounded-xl space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -951,7 +1293,10 @@ export function InvitationsAdmin({
                   Confirmed Headcount: {totalConfirmedGuests} Guests ({rsvps.length} Responses)
                 </h3>
                 <p className="text-xs muted">
-                  Host PIN: <strong className="text-amber-300">{editing.guestListPin || "Not set"}</strong>
+                  Host PIN:{" "}
+                  <strong className="text-amber-300">
+                    {editing.guestListPin || "Not set"}
+                  </strong>
                 </p>
               </div>
               {rsvps.length > 0 && (
@@ -967,8 +1312,7 @@ export function InvitationsAdmin({
 
             {rsvps.length === 0 ? (
               <div className="py-8 text-center text-xs muted">
-                Abhi koi guest RSVP nahi aaya hai. WhatsApp par invite share karne ke baad responses
-                yahan live dikhenge.
+                Abhi koi guest RSVP nahi aaya hai.
               </div>
             ) : (
               <div className="space-y-2">
@@ -1062,15 +1406,17 @@ export function InvitationsAdmin({
             No Digital Wedding Invitations Yet
           </h3>
           <p className="text-xs muted max-w-md mx-auto">
-            2 minute mein royal envelope animation, live countdown, Google Maps, aur live RSVP
-            tracking ke saath mobile wedding invitation banayein aur WhatsApp par share karein.
+            Choose between Royal Scroll Story (Dress Codes + Pre-Wedding + Wishes + Guest
+            Photo Album) or Silk Curtain & Double Doors!
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {invitations.map((inv) => {
-            const themeCfg = INVITATION_THEMES[inv.theme] || INVITATION_THEMES["royal-crimson"];
+            const themeCfg =
+              INVITATION_THEMES[inv.theme] || INVITATION_THEMES["parchment-botanical"];
             const rsvps = rsvpMap[inv.id] || [];
+            const gPhotos = guestPhotosMap[inv.id] || [];
             const guests = rsvps
               .filter((r) => r.attending === "yes")
               .reduce((s, r) => s + Number(r.guests || 1), 0);
@@ -1084,15 +1430,18 @@ export function InvitationsAdmin({
                   className="p-5 text-center relative"
                   style={{ background: themeCfg.envelopeBg }}
                 >
-                  <div className="text-[10px] tracking-[0.25em] uppercase text-amber-300/90">
-                    {themeCfg.name}
+                  <div className="text-[10px] tracking-[0.2em] uppercase text-amber-200">
+                    {inv.templateStyle === "royal-scroll-story"
+                      ? "Royal Scroll Story"
+                      : "Silk Curtain & Doors"}{" "}
+                    • {themeCfg.name}
                   </div>
                   <div className="text-lg font-bold text-white mt-1.5 flex items-center justify-center gap-1.5">
                     <span>{inv.groomName}</span>
                     <Heart className="w-4 h-4 text-amber-400 fill-amber-400" />
                     <span>{inv.brideName}</span>
                   </div>
-                  <div className="text-xs text-amber-200/90 mt-1">
+                  <div className="text-xs text-amber-100 mt-1">
                     {formatInviteDate(inv.weddingDate)}
                   </div>
                 </div>
@@ -1100,10 +1449,13 @@ export function InvitationsAdmin({
                 <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                   <div className="text-xs muted space-y-1">
                     <div>/invite/{inv.slug}</div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 flex-wrap">
                       <span>{inv.views || 0} views</span>
                       <span className="text-emerald-400 flex items-center gap-1">
-                        <Users className="w-3 h-3" /> {guests} RSVP guests
+                        <Users className="w-3 h-3" /> {guests} RSVP
+                      </span>
+                      <span className="text-sky-300 flex items-center gap-1">
+                        <Camera className="w-3 h-3" /> {gPhotos.length} photos
                       </span>
                     </div>
                   </div>
@@ -1155,15 +1507,52 @@ export function InvitationsAdmin({
           >
             <div>
               <h3 className="text-base font-bold text-white">
-                Create Digital Wedding Invitation
+                Create Interactive Wedding Invitation
               </h3>
               <p className="text-xs muted mt-0.5">
-                Couple details daalein — Haldi, Sangeet & Wedding functions apne-aap ready
-                milenge.
+                Pick Viral Scroll Design (with Dress Code, Wishes & Guest Album) or Silk
+                Curtain Design.
               </p>
             </div>
 
             <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewStyle("royal-scroll-story");
+                    setNewTheme("parchment-botanical");
+                  }}
+                  className={`p-2.5 rounded-xl border text-left text-xs ${
+                    newStyle === "royal-scroll-story"
+                      ? "border-amber-400 bg-amber-500/20 text-white font-semibold"
+                      : "border-white/15 text-neutral-300"
+                  }`}
+                >
+                  Royal Scroll Story
+                  <div className="text-[10px] muted font-normal mt-0.5">
+                    Scroll + Swatches + Guest Album
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewStyle("royal-silk-curtain");
+                    setNewTheme("lavender-peacock");
+                  }}
+                  className={`p-2.5 rounded-xl border text-left text-xs ${
+                    newStyle === "royal-silk-curtain"
+                      ? "border-amber-400 bg-amber-500/20 text-white font-semibold"
+                      : "border-white/15 text-neutral-300"
+                  }`}
+                >
+                  Silk Curtain & Doors
+                  <div className="text-[10px] muted font-normal mt-0.5">
+                    Bow Curtain + Hoop Calendar
+                  </div>
+                </button>
+              </div>
+
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="text-xs muted block mb-1">Groom Name *</label>
@@ -1172,7 +1561,7 @@ export function InvitationsAdmin({
                     required
                     value={newGroom}
                     onChange={(e) => setNewGroom(e.target.value)}
-                    placeholder="e.g. Shivam"
+                    placeholder="e.g. Vivek"
                     className="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-2 text-xs text-white"
                   />
                 </div>
@@ -1183,7 +1572,7 @@ export function InvitationsAdmin({
                     required
                     value={newBride}
                     onChange={(e) => setNewBride(e.target.value)}
-                    placeholder="e.g. Ragni"
+                    placeholder="e.g. Tanya"
                     className="w-full bg-black/60 border border-white/15 rounded-lg px-3 py-2 text-xs text-white"
                   />
                 </div>
@@ -1195,7 +1584,7 @@ export function InvitationsAdmin({
                   <IndianDateField value={newDate} onChange={setNewDate} />
                 </div>
                 <div>
-                  <label className="text-xs muted block mb-1">Theme Style</label>
+                  <label className="text-xs muted block mb-1">Luxury Theme</label>
                   <select
                     value={newTheme}
                     onChange={(e) => setNewTheme(e.target.value as InvitationThemeId)}

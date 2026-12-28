@@ -7,6 +7,7 @@ import {
   slugifyInvite,
   type InvitationRecord,
   type InvitationRsvpEntry,
+  type InvitationTemplateStyle,
   type InvitationThemeId,
 } from "@/lib/invitation-types";
 
@@ -97,8 +98,13 @@ export async function POST(req: Request) {
       slug: finalSlug,
       published: body.published ?? true,
       views: 0,
-      theme: (body.theme as InvitationThemeId) || "lavender-peacock",
-      headerMantra: (body.headerMantra || "|| \u0936\u094D\u0930\u0940 \u0917\u0923\u0947\u0936\u093E\u092F \u0928\u092E\u0903 ||").trim(),
+      templateStyle:
+        (body.templateStyle as InvitationTemplateStyle) || "royal-scroll-story",
+      theme: (body.theme as InvitationThemeId) || "parchment-botanical",
+      headerMantra: (
+        body.headerMantra ||
+        "\u0950 \u0936\u094D\u0930\u0940 \u0917\u0923\u0947\u0936\u093E\u092F \u0928\u092E\u0903"
+      ).trim(),
       groomName,
       groomParents: (body.groomParents || "").trim(),
       brideName,
@@ -119,8 +125,13 @@ export async function POST(req: Request) {
       whatsappNumber: (body.whatsappNumber || "").trim(),
       guestListPin: (body.guestListPin || "2027").trim(),
       couplePhotoUrl: (body.couplePhotoUrl || "").trim(),
+      preWeddingPhotos: Array.isArray(body.preWeddingPhotos)
+        ? body.preWeddingPhotos
+        : [],
       musicUrl: (body.musicUrl || "").trim(),
       rsvpEnabled: body.rsvpEnabled ?? true,
+      wishesEnabled: body.wishesEnabled ?? true,
+      guestPhotosEnabled: body.guestPhotosEnabled ?? true,
       events:
         Array.isArray(body.events) && body.events.length > 0
           ? body.events

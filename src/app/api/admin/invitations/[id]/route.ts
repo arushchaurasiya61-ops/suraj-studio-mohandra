@@ -8,6 +8,8 @@ export const dynamic = "force-dynamic";
 
 const PREFIX = "invitation:";
 const RSVP_PREFIX = "invitation_rsvps:";
+const WISHES_PREFIX = "invitation_wishes:";
+const PHOTOS_PREFIX = "invitation_photos:";
 
 export async function PATCH(
   req: Request,
@@ -57,6 +59,7 @@ export async function PATCH(
       ...current,
       slug: nextSlug,
       published: typeof body.published === "boolean" ? body.published : current.published,
+      templateStyle: body.templateStyle || current.templateStyle || "royal-silk-curtain",
       theme: body.theme || current.theme,
       headerMantra:
         typeof body.headerMantra === "string" ? body.headerMantra.trim() : current.headerMantra,
@@ -95,9 +98,20 @@ export async function PATCH(
         typeof body.couplePhotoUrl === "string"
           ? body.couplePhotoUrl.trim()
           : current.couplePhotoUrl,
+      preWeddingPhotos: Array.isArray(body.preWeddingPhotos)
+        ? body.preWeddingPhotos
+        : current.preWeddingPhotos || [],
       musicUrl: typeof body.musicUrl === "string" ? body.musicUrl.trim() : current.musicUrl,
       rsvpEnabled:
         typeof body.rsvpEnabled === "boolean" ? body.rsvpEnabled : current.rsvpEnabled,
+      wishesEnabled:
+        typeof body.wishesEnabled === "boolean"
+          ? body.wishesEnabled
+          : current.wishesEnabled ?? true,
+      guestPhotosEnabled:
+        typeof body.guestPhotosEnabled === "boolean"
+          ? body.guestPhotosEnabled
+          : current.guestPhotosEnabled ?? true,
       events: Array.isArray(body.events) ? body.events : current.events,
       updatedAt: now,
     };
@@ -132,6 +146,8 @@ export async function DELETE(
     await Promise.all([
       db().from("settings").delete().eq("key", `${PREFIX}${id}`),
       db().from("settings").delete().eq("key", `${RSVP_PREFIX}${id}`),
+      db().from("settings").delete().eq("key", `${WISHES_PREFIX}${id}`),
+      db().from("settings").delete().eq("key", `${PHOTOS_PREFIX}${id}`),
     ]);
 
     return NextResponse.json({ ok: true });
