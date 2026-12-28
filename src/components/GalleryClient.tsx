@@ -1,5 +1,7 @@
 "use client";
 
+import { SelfieSearchModal } from "@/components/SelfieSearchModal";
+
 import {
   useCallback,
   useEffect,
@@ -33,6 +35,10 @@ type E = {
   extraPhotoRate?: number;
   studioName?: string;
   studioWhatsapp?: string;
+  aiFaceEnabled?: boolean;
+  aiPrivacyMode?: "full" | "selfie_only";
+  aiRequireLead?: boolean;
+  autoOpenSelfie?: boolean;
 };
 
 type FilterMode = "all" | "selected" | "unselected" | "favorites";
@@ -69,6 +75,12 @@ export function GalleryClient({
 
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [selfieMatchIds, setSelfieMatchIds] = useState<string[] | null>(null);
+  const [selfieGuestLabel, setSelfieGuestLabel] = useState("");
+  const isPrivateSelfieMode = Boolean(event.aiFaceEnabled && event.aiPrivacyMode === "selfie_only");
+  const [showSelfieModal, setShowSelfieModal] = useState<boolean>(
+    Boolean(event.aiFaceEnabled && (event.autoOpenSelfie || event.aiPrivacyMode === "selfie_only"))
+  );
   const [coverIds, setCoverIds] = useState<string[]>([]);
   const [photoNotes, setPhotoNotes] = useState<Record<string, string>>({});
   const [clientRemarks, setClientRemarks] = useState("");
@@ -243,8 +255,14 @@ export function GalleryClient({
   }
 
   const visiblePhotos = useMemo(() => {
+    if (isPrivateSelfieMode && selfieMatchIds === null) return [];
+    const baseList = selfieMatchIds !== null
+      ? selfieMatchIds
+          .map((id) => photos[photoIndexMap.get(id) ?? -1])
+          .filter((p): p is P => Boolean(p))
+      : photos;
     const q = searchQuery.trim().toLowerCase();
-    return photos.filter((photo, idx) => {
+    return baseList.filter((photo, idx) => {
       if (filterMode === "favorites" && !favoriteSet.has(photo.id)) return false;
       if (filterMode === "selected" && !selectedSet.has(photo.id)) return false;
       if (filterMode === "unselected" && selectedSet.has(photo.id)) return false;
@@ -256,7 +274,7 @@ export function GalleryClient({
       }
       return true;
     });
-  }, [photos, favoriteSet, selectedSet, filterMode, searchQuery]);
+  }, [photos, photoIndexMap, favoriteSet, selectedSet, filterMode, searchQuery, selfieMatchIds, isPrivateSelfieMode]);
 
   // Jab filter ya search badle toh batch count wapas 24 par reset karein
   useEffect(() => {
@@ -1021,7 +1039,27 @@ export function GalleryClient({
                 )}
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                {event.aiFaceEnabled && (
+                  <button
+                    type="button"
+                    className={selfieMatchIds !== null ? "btn btn-primary" : "btn btn-ghost"}
+                    onClick={() => setShowSelfieModal(true)}
+                    style={{ padding: "7px 13px", fontSize: 12, borderColor: "#facc15", color: selfieMatchIds !== null ? "#000" : "#fde68a" }}
+                  >
+                    {selfieMatchIds !== null ? `My Photos (${selfieMatchIds.length})` : "Find My Photos (Selfie)"}
+                  </button>
+                )}
+                {selfieMatchIds !== null && !isPrivateSelfieMode && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setSelfieMatchIds(null)}
+                    style={{ padding: "7px 11px", fontSize: 12 }}
+                  >
+                    Show All
+                  </button>
+                )}
                 {lastSavedLabel && (
                   <span style={{ fontSize: 11, color: "#4ade80" }}>
                     {"\u2713"} Draft {lastSavedLabel}
@@ -2367,6 +2405,30 @@ export function GalleryClient({
             <small>{message}</small>
           </div>
         )}
+        {isPrivateSelfieMode && selfieMatchIds === null && (
+          <div className="glass gold card" style={{ padding: 28, textAlign: "center", marginBottom: 20 }}>
+            <h2 style={{ marginTop: 0 }}>Private AI Selfie Gallery</h2>
+            <p className="muted">Privacy ke liye sirf aapki photos dikhayi jayengi. Apni ek selfie lekar turant apni photos dekhein.</p>
+            <button type="button" className="btn btn-primary" onClick={() => setShowSelfieModal(true)}>
+              Take Selfie & Find My Photos
+            </button>
+          </div>
+        )}
+
+        <SelfieSearchModal
+          open={showSelfieModal}
+          onClose={() => setShowSelfieModal(false)}
+          eventId={event.id}
+          eventName={event.eventName}
+          requireLead={event.aiRequireLead !== false}
+          canDismiss={!isPrivateSelfieMode || selfieMatchIds !== null}
+          onMatchResult={(ids, name) => {
+            setSelfieMatchIds(ids);
+            setSelfieGuestLabel(name);
+            setFilterMode("all");
+            setMessage(`AI found ${ids.length} photo(s) for ${name}!`);
+          }}
+        />
       </div>
     </main>
   );

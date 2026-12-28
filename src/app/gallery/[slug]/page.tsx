@@ -8,63 +8,51 @@ import {
   mergeStudioSettings,
   type StudioSettingsData,
 } from "@/lib/studio-settings";
+import {
+  AI_CONFIG_PREFIX,
+  AI_INDEX_PREFIX,
+  DEFAULT_AI_CONFIG,
+  type AiEventConfig,
+  type AiFaceIndexStore,
+} from "@/lib/ai-face-types";
 
 export const metadata = {
-  robots: {
-    index: false,
-    follow: false,
-  },
+  robots: { index: false, follow: false },
 };
 
 export const dynamic = "force-dynamic";
 
 export default async function EventGallery({
   params,
+  searchParams,
 }: {
-  params: Promise<{
-    slug: string;
-  }>;
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ selfie?: string }>;
 }) {
-  const { slug } = await params;
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
 
   const [eventRes, settingsRes] = await Promise.all([
     db().from("events").select("*").eq("slug", slug).maybeSingle(),
-    db()
-      .from("settings")
-      .select("value")
-      .eq("key", STUDIO_SETTINGS_KEY)
-      .maybeSingle(),
+    db().from("settings").select("value").eq("key", STUDIO_SETTINGS_KEY).maybeSingle(),
   ]);
 
-  if (eventRes.error) {
-    throw new Error(eventRes.error.message);
-  }
-
+  if (eventRes.error) throw new Error(eventRes.error.message);
   const event = eventRes.data;
-  if (!event) {
-    notFound();
-  }
+  if (!event) notFound();
 
-  // Gallery expiry check
-  if (
-    event.expiry_date &&
-    new Date(event.expiry_date).getTime() < Date.now()
-  ) {
+  if (event.expiry_date && new Date(event.expiry_date).getTime() < Date.now()) {
     return (
       <main className="section">
         <div className="container">
           <div className="glass gold card" style={{ padding: 24 }}>
             <h1>This gallery is no longer available.</h1>
-            <p className="muted">
-              The access period for this gallery has expired.
-            </p>
+            <p className="muted">The access period for this gallery has expired.</p>
           </div>
         </div>
       </main>
     );
   }
 
-  // Password access check
   if (!(await hasGalleryAccess(event.id, event.password_protected === true))) {
     return (
       <main className="section">
@@ -75,11 +63,23 @@ export default async function EventGallery({
     );
   }
 
+  const [aiCfgRes, aiIdxRes] = await Promise.all([
+    db().from("settings").select("value").eq("key", `${AI_CONFIG_PREFIX}${event.id}`).maybeSingle(),
+    db().from("settings").select("value").eq("key", `${AI_INDEX_PREFIX}${event.id}`).maybeSingle(),
+  ]);
+
+  const aiCfg: AiEventConfig = {
+    ...DEFAULT_AI_CONFIG,
+    ...((aiCfgRes.data?.value as Partial<AiEventConfig>) || {}),
+  };
+  const indexedCount = Object.keys(
+    ((aiIdxRes.data?.value as AiFaceIndexStore | null)?.entries) || {}
+  ).length;
+
   const studioSettings = mergeStudioSettings(
     (settingsRes.data?.value as Partial<StudioSettingsData>) || null
   );
 
-  // Load ALL active photos using batch range
   const allPhotos: Record<string, unknown>[] = [];
   const batchSize = 1000;
   let from = 0;
@@ -93,20 +93,10 @@ export default async function EventGallery({
       .order("created_at", { ascending: false })
       .range(from, from + batchSize - 1);
 
-    if (photoError) {
-      throw new Error(photoError.message);
-    }
-
-    if (!batch || batch.length === 0) {
-      break;
-    }
-
+    if (photoError) throw new Error(photoError.message);
+    if (!batch || batch.length === 0) break;
     allPhotos.push(...(batch as Record<string, unknown>[]));
-
-    if (batch.length < batchSize) {
-      break;
-    }
-
+    if (batch.length < batchSize) break;
     from += batchSize;
   }
 
@@ -134,6 +124,10 @@ export default async function EventGallery({
           studioSettings.profile.whatsapp ||
           studioSettings.profile.phone1 ||
           "919752579532",
+        aiFaceEnabled: aiCfg.enabled && indexedCount > 0,
+        aiPrivacyMode: aiCfg.privacyMode,
+        aiRequireLead: aiCfg.requireLead,
+        autoOpenSelfie: sp.selfie === "1",
       }}
       photos={allPhotos.map((photo) => ({
         id: String(photo.id),
