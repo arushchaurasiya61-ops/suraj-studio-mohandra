@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Navbar } from '@/components/Navbar';
 import { WhatsAppButton } from '@/components/WhatsAppButton';
@@ -8,7 +9,20 @@ const defaultTitle = 'Suraj Studio Mohandra — Wedding Photography & Cinematic 
 const defaultDescription =
   'Wedding photography, pre-wedding shoots, cinematic films, drone coverage and client galleries in Mohandra, Madhya Pradesh.';
 
+export const viewport: Viewport = {
+  themeColor: "#d4af37",
+};
+
 export const metadata: Metadata = {
+  appleWebApp: {
+    capable: true,
+    title: "Suraj Studio",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/apple-touch-icon.png",
+  },
   metadataBase: new URL(siteUrl),
   title: {
     default: defaultTitle,
@@ -96,6 +110,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
+              <PwaInstallPrompt />
       </body>
     </html>
   );
