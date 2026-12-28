@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.suraj_studio_mohandra.twa",
+        "sha256_cert_fingerprints": ["FE:EB:E3:98:7C:A5:56:A7:22:BD:A4:4E:A0:73:9B:85:38:66:04:45:B5:88:E3:D2:15:AA:2C:F7:F4:D6:9B:9A"]
+      }
+    }]
