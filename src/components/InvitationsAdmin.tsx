@@ -181,7 +181,7 @@ export function InvitationsAdmin({
   const [newBride, setNewBride] = useState("");
   const [newDate, setNewDate] = useState(new Date().toISOString().slice(0, 10));
   const [newVenue, setNewVenue] = useState("");
-  const [newTheme, setNewTheme] = useState<InvitationThemeId>("royal-crimson");
+  const [newTheme, setNewTheme] = useState<InvitationThemeId>("lavender-peacock");
   const [creating, setCreating] = useState(false);
 
   const [saving, setSaving] = useState(false);
@@ -569,7 +569,7 @@ export function InvitationsAdmin({
                 Couple & Theme
               </h3>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {(Object.keys(INVITATION_THEMES) as InvitationThemeId[]).map((tid) => {
                   const cfg = INVITATION_THEMES[tid];
                   const active = editing.theme === tid;
@@ -586,7 +586,7 @@ export function InvitationsAdmin({
                     >
                       <div
                         className="h-5 w-full rounded mb-1.5 border border-white/20"
-                        style={{ background: cfg.envelopeBg }}
+                        style={{ background: cfg.curtainBg }}
                       />
                       <div className="truncate">{cfg.name}</div>
                     </button>
