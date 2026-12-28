@@ -1,3 +1,4 @@
+import { CustomerAccountBar } from "@/components/CustomerAccountBar";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
@@ -111,6 +112,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
               <PwaInstallPrompt />
+              <CustomerAccountBar />
       </body>
     </html>
   );
