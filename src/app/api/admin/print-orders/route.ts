@@ -34,6 +34,7 @@ const updateCatalogSchema = z.object({
       description: z.string().max(240),
       hasFrameFinish: z.boolean(),
       popular: z.boolean().optional(),
+      imageUrl: z.string().max(1500).optional().default(""),
     })
   ).min(1),
 });

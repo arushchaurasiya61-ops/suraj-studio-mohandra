@@ -225,6 +225,7 @@ export default async function Home() {
             <Link className="btn btn-ghost" href="/gallery">
               CLIENT GALLERY
             </Link>
+            <Link href="/order-prints" className="btn btn-ghost">Products &amp; Frames</Link>
           </div>
 
           <div

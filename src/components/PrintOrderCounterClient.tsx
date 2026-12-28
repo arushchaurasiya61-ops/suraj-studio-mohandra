@@ -390,6 +390,11 @@ export function PrintOrderCounterClient({
                   transition: "all 0.2s ease",
                 }}
               >
+                {item.imageUrl && (
+                  <div style={{ width: "100%", aspectRatio: "4 / 3", borderRadius: 12, overflow: "hidden", marginBottom: 4, border: "1px solid rgba(255,255,255,0.12)", background: "#090909" }}>
+                    <img src={item.imageUrl} alt={item.name} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                  </div>
+                )}
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   <span
                     style={{

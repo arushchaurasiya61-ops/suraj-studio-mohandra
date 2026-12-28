@@ -6,11 +6,15 @@ import {
   Check,
   Download,
   ExternalLink,
+  Image as ImageIcon,
   MessageCircle,
+  Plus,
   Printer,
   Save,
   Search,
   Trash2,
+  Upload,
+  X,
 } from "lucide-react";
 import {
   PRINT_ORDER_STATUSES,
@@ -21,6 +25,48 @@ import {
   type PrintOrderStatus,
   type PrintPaymentStatus,
 } from "@/lib/print-orders";
+
+const PRODUCT_CATEGORIES: PrintCatalogItem["category"][] = [
+  "Frame",
+  "Print",
+  "Passport",
+  "Restoration",
+  "Gift",
+];
+
+async function optimizeCatalogPhoto(file: File): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const u = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(u);
+      const maxDim = 1200;
+      let w = img.naturalWidth;
+      let h = img.naturalHeight;
+      if (w > maxDim || h > maxDim) {
+        const s = maxDim / Math.max(w, h);
+        w = Math.round(w * s);
+        h = Math.round(h * s);
+      }
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext("2d");
+      if (!ctx) return reject(new Error("Canvas unavailable"));
+      ctx.drawImage(img, 0, 0, w, h);
+      c.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error("Compression failed"))),
+        "image/webp",
+        0.86
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(u);
+      reject(new Error("Could not read image"));
+    };
+    img.src = u;
+  });
+}
 
 export function PrintOrdersAdmin({
   initialOrders,
@@ -37,13 +83,14 @@ export function PrintOrdersAdmin({
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [uploadingIdx, setUploadingIdx] = useState<number | null>(null);
   const [savingRates, setSavingRates] = useState(false);
   const [toast, setToast] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
   function notify(msg: string) {
     setToast(msg);
-    setTimeout(() => setToast(""), 3000);
+    setTimeout(() => setToast(""), 3200);
   }
 
   async function updateOrder(
@@ -88,24 +135,92 @@ export function PrintOrdersAdmin({
     }
   }
 
-  async function saveCatalogRates() {
+  async function saveCatalogRates(nextList?: PrintCatalogItem[], customMsg?: string) {
+    const target = nextList || catalog;
     setSavingRates(true);
     setErrorMsg("");
     try {
       const res = await fetch("/api/admin/print-orders", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "update_catalog", catalog }),
+        body: JSON.stringify({ action: "update_catalog", catalog: target }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to save rates");
+      if (!res.ok) throw new Error(data.error || "Failed to save catalog");
       setCatalog(data.catalog);
-      notify("Print & Frame Rate Card updated live on /order-prints!");
+      notify(customMsg || "Products & Catalog Photos saved live on /order-prints!");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to save rates");
+      setErrorMsg(err instanceof Error ? err.message : "Failed to save catalog");
     } finally {
       setSavingRates(false);
     }
+  }
+
+  function handleAddProduct() {
+    const newItem: PrintCatalogItem = {
+      id: `prod-${Date.now().toString(36)}`,
+      name: "New Photo Frame / Product",
+      size: "8 x 12 inch",
+      category: "Frame",
+      price: 399,
+      unitLabel: "per frame",
+      description: "High quality studio print with premium finish.",
+      hasFrameFinish: true,
+      popular: false,
+      imageUrl: "",
+    };
+    setCatalog((prev) => [newItem, ...prev]);
+    notify("New product added at top! Edit details, upload photo & click Save Catalog.");
+  }
+
+  function handleDeleteProduct(idx: number) {
+    if (catalog.length <= 1) {
+      setErrorMsg("At least 1 product must remain in the catalog.");
+      return;
+    }
+    const item = catalog[idx];
+    if (!window.confirm(`Delete product "${item.name}" from catalog?`)) return;
+    const next = catalog.filter((_, i) => i !== idx);
+    setCatalog(next);
+    void saveCatalogRates(next, `Deleted "${item.name}" from catalog.`);
+  }
+
+  async function handleUploadProductPhoto(idx: number, file: File | undefined) {
+    if (!file) return;
+    const item = catalog[idx];
+    if (!item) return;
+
+    setUploadingIdx(idx);
+    setErrorMsg("");
+    try {
+      const blob = await optimizeCatalogPhoto(file);
+      const form = new FormData();
+      form.append("file", new File([blob], `${item.id}.webp`, { type: "image/webp" }));
+      form.append("productId", item.id);
+
+      const res = await fetch("/api/admin/print-orders/upload", {
+        method: "POST",
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.url) throw new Error(data.error || "Photo upload failed");
+
+      const next = catalog.map((x, i) =>
+        i === idx ? { ...x, imageUrl: String(data.url) } : x
+      );
+      setCatalog(next);
+      await saveCatalogRates(next, `Photo uploaded & saved for "${item.name}"!`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Photo upload failed");
+    } finally {
+      setUploadingIdx(null);
+    }
+  }
+
+  function handleRemoveProductPhoto(idx: number) {
+    const next = catalog.map((x, i) => (i === idx ? { ...x, imageUrl: "" } : x));
+    setCatalog(next);
+    void saveCatalogRates(next, "Product photo removed.");
   }
 
   const filteredOrders = useMemo(() => {
@@ -149,10 +264,8 @@ export function PrintOrdersAdmin({
           <div className="text-2xl font-semibold mt-1 text-emerald-400">{stats.ready}</div>
         </div>
         <div className="glass gold p-4 rounded-xl">
-          <div className="text-[11px] uppercase tracking-wider muted">Order Value</div>
-          <div className="text-2xl font-semibold mt-1 text-sky-300">
-            {"\u20B9"}{stats.totalRev.toLocaleString("en-IN")}
-          </div>
+          <div className="text-[11px] uppercase tracking-wider muted">Catalog Products</div>
+          <div className="text-2xl font-semibold mt-1 text-sky-300">{catalog.length}</div>
         </div>
       </div>
 
@@ -179,7 +292,7 @@ export function PrintOrdersAdmin({
                 : "border-white/15 text-neutral-300"
             }`}
           >
-            Edit Print & Frame Rate Card
+            Products &amp; Catalog Photos ({catalog.length})
           </button>
         </div>
 
@@ -302,7 +415,6 @@ export function PrintOrdersAdmin({
                       </div>
                     </div>
 
-                    {/* Uploaded HD Photos with Direct Download */}
                     <div className="flex flex-wrap gap-2.5 items-center">
                       {o.photoUrls.map((url, idx) => (
                         <div
@@ -319,7 +431,7 @@ export function PrintOrdersAdmin({
                             target="_blank"
                             rel="noreferrer"
                             download={`${o.orderCode}_photo_${idx + 1}.jpg`}
-                            title="Open / Download HD Photo for Printing"
+                            title="Download HD Photo"
                             className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white"
                           >
                             <Download className="w-5 h-5" />
@@ -331,7 +443,6 @@ export function PrintOrdersAdmin({
                       </div>
                     </div>
 
-                    {/* Controls */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
                       <div className="flex flex-wrap items-center gap-2">
                         <select
@@ -394,92 +505,246 @@ export function PrintOrdersAdmin({
         </div>
       )}
 
-      {/* TAB 2: EDITABLE RATE CARD */}
+      {/* TAB 2: PRODUCTS & CATALOG PHOTO MANAGER */}
       {tab === "rates" && (
         <div className="glass gold p-4 rounded-xl space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-white">Studio Frame & Print Rate Card</h3>
+              <h3 className="text-sm font-bold text-white">
+                Products &amp; Catalog Photo Manager
+              </h3>
               <p className="text-xs muted">
-                Yahan rate badalkar Save karein — public <strong>/order-prints</strong> page par
-                turant naye prices dikhne lagenge.
+                Naye products add karein, price/details edit karein aur har product ki catalog
+                photo upload karein.
               </p>
             </div>
-            <button
-              type="button"
-              disabled={savingRates}
-              onClick={() => void saveCatalogRates()}
-              className="flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold px-4 py-2 text-xs"
-            >
-              <Save className="w-3.5 h-3.5" />
-              {savingRates ? "Saving..." : "Save Rate Card"}
-            </button>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleAddProduct}
+                className="flex items-center gap-1.5 rounded-lg border border-amber-400/50 text-amber-200 hover:bg-amber-500/15 font-semibold px-3 py-2 text-xs"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add New Product
+              </button>
+
+              <button
+                type="button"
+                disabled={savingRates}
+                onClick={() => void saveCatalogRates()}
+                className="flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold px-4 py-2 text-xs"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {savingRates ? "Saving..." : "Save All Products"}
+              </button>
+            </div>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {catalog.map((item, idx) => (
               <div
                 key={item.id}
-                className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center bg-black/45 p-3 rounded-xl border border-white/10 text-xs"
+                className="bg-black/45 p-3.5 rounded-xl border border-white/10 space-y-3 text-xs"
               >
-                <div className="md:col-span-4">
-                  <label className="text-[10px] muted block">Item Name</label>
-                  <input
-                    type="text"
-                    value={item.name}
-                    onChange={(e) =>
-                      setCatalog((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x))
-                      )
-                    }
-                    className="w-full bg-black/60 border border-white/15 rounded-lg px-2.5 py-1.5 text-white"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="text-[10px] muted block">Size</label>
-                  <input
-                    type="text"
-                    value={item.size}
-                    onChange={(e) =>
-                      setCatalog((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, size: e.target.value } : x))
-                      )
-                    }
-                    className="w-full bg-black/60 border border-white/15 rounded-lg px-2.5 py-1.5 text-white"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="text-[10px] text-amber-300 font-bold block">
-                    Price ({"\u20B9"})
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={item.price}
-                    onChange={(e) =>
-                      setCatalog((prev) =>
-                        prev.map((x, i) =>
-                          i === idx ? { ...x, price: Math.max(1, Number(e.target.value) || 1) } : x
-                        )
-                      )
-                    }
-                    className="w-full bg-black/60 border border-amber-500/40 rounded-lg px-2.5 py-1.5 text-amber-300 font-bold"
-                  />
-                </div>
-                <div className="md:col-span-4">
-                  <label className="text-[10px] muted block">Short Description</label>
-                  <input
-                    type="text"
-                    value={item.description}
-                    onChange={(e) =>
-                      setCatalog((prev) =>
-                        prev.map((x, i) =>
-                          i === idx ? { ...x, description: e.target.value } : x
-                        )
-                      )
-                    }
-                    className="w-full bg-black/60 border border-white/15 rounded-lg px-2.5 py-1.5 text-white"
-                  />
+                <div className="flex flex-col md:flex-row gap-3.5">
+                  {/* Product Catalog Photo Uploader */}
+                  <div className="w-full md:w-32 shrink-0 space-y-2">
+                    <div className="relative w-full aspect-[4/3] md:w-32 md:h-24 rounded-lg overflow-hidden border border-white/15 bg-black/70 flex items-center justify-center">
+                      {item.imageUrl ? (
+                        <>
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveProductPhoto(idx)}
+                            title="Remove photo"
+                            className="absolute top-1 right-1 p-1 rounded-full bg-red-600/90 text-white"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </>
+                      ) : (
+                        <div className="text-center text-[10px] muted p-2">
+                          <ImageIcon className="w-5 h-5 mx-auto mb-1 opacity-50" />
+                          No Photo
+                        </div>
+                      )}
+                    </div>
+
+                    <label className="cursor-pointer w-full flex items-center justify-center gap-1 rounded-lg border border-amber-400/45 text-amber-200 hover:bg-amber-500/15 py-1.5 px-2 text-[11px] font-semibold">
+                      <Upload className="w-3 h-3" />
+                      {uploadingIdx === idx
+                        ? "Uploading..."
+                        : item.imageUrl
+                          ? "Change Photo"
+                          : "Add Photo"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={uploadingIdx !== null}
+                        className="hidden"
+                        onChange={(e) =>
+                          void handleUploadProductPhoto(idx, e.target.files?.[0])
+                        }
+                      />
+                    </label>
+                  </div>
+
+                  {/* Product Fields */}
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+                    <div className="lg:col-span-4">
+                      <label className="text-[10px] muted block mb-0.5">Product Name</label>
+                      <input
+                        type="text"
+                        value={item.name}
+                        onChange={(e) =>
+                          setCatalog((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x))
+                          )
+                        }
+                        className="w-full bg-black/60 border border-white/15 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+
+                    <div className="lg:col-span-2">
+                      <label className="text-[10px] muted block mb-0.5">Category</label>
+                      <select
+                        value={item.category}
+                        onChange={(e) =>
+                          setCatalog((prev) =>
+                            prev.map((x, i) =>
+                              i === idx
+                                ? {
+                                    ...x,
+                                    category: e.target.value as PrintCatalogItem["category"],
+                                  }
+                                : x
+                            )
+                          )
+                        }
+                        className="w-full bg-black/60 border border-white/15 rounded-lg px-2 py-1.5 text-white"
+                      >
+                        {PRODUCT_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="lg:col-span-2">
+                      <label className="text-[10px] muted block mb-0.5">Size</label>
+                      <input
+                        type="text"
+                        value={item.size}
+                        onChange={(e) =>
+                          setCatalog((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, size: e.target.value } : x))
+                          )
+                        }
+                        className="w-full bg-black/60 border border-white/15 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+
+                    <div className="lg:col-span-2">
+                      <label className="text-[10px] text-amber-300 font-bold block mb-0.5">
+                        Price ({"\u20B9"})
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={item.price}
+                        onChange={(e) =>
+                          setCatalog((prev) =>
+                            prev.map((x, i) =>
+                              i === idx
+                                ? { ...x, price: Math.max(1, Number(e.target.value) || 1) }
+                                : x
+                            )
+                          )
+                        }
+                        className="w-full bg-black/60 border border-amber-500/40 rounded-lg px-2.5 py-1.5 text-amber-300 font-bold"
+                      />
+                    </div>
+
+                    <div className="lg:col-span-2">
+                      <label className="text-[10px] muted block mb-0.5">Unit Label</label>
+                      <input
+                        type="text"
+                        value={item.unitLabel}
+                        onChange={(e) =>
+                          setCatalog((prev) =>
+                            prev.map((x, i) =>
+                              i === idx ? { ...x, unitLabel: e.target.value } : x
+                            )
+                          )
+                        }
+                        placeholder="per frame"
+                        className="w-full bg-black/60 border border-white/15 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 lg:col-span-8">
+                      <label className="text-[10px] muted block mb-0.5">Short Description</label>
+                      <input
+                        type="text"
+                        value={item.description}
+                        onChange={(e) =>
+                          setCatalog((prev) =>
+                            prev.map((x, i) =>
+                              i === idx ? { ...x, description: e.target.value } : x
+                            )
+                          )
+                        }
+                        className="w-full bg-black/60 border border-white/15 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 lg:col-span-4 flex items-end justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap gap-3 text-[11px]">
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(item.popular)}
+                            onChange={(e) =>
+                              setCatalog((prev) =>
+                                prev.map((x, i) =>
+                                  i === idx ? { ...x, popular: e.target.checked } : x
+                                )
+                              )
+                            }
+                          />
+                          Popular
+                        </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(item.hasFrameFinish)}
+                            onChange={(e) =>
+                              setCatalog((prev) =>
+                                prev.map((x, i) =>
+                                  i === idx ? { ...x, hasFrameFinish: e.target.checked } : x
+                                )
+                              )
+                            }
+                          />
+                          Frame Options
+                        </label>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProduct(idx)}
+                        title="Delete product"
+                        className="p-1.5 rounded-lg border border-white/10 hover:bg-red-500/20 text-red-400"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             ))}

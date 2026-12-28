@@ -18,6 +18,7 @@ export interface PrintCatalogItem {
   description: string;
   hasFrameFinish: boolean;
   popular?: boolean;
+  imageUrl?: string;
 }
 
 export interface PrintOrderRecord {
