@@ -60,8 +60,8 @@ export function CustomerAccountBar() {
     <div
       style={{
         position: "fixed",
-        right: 14,
-        bottom: 16,
+        right: 20,
+        bottom: 80,
         zIndex: 4100,
       }}
     >

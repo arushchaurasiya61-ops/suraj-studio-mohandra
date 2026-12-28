@@ -136,8 +136,8 @@ export function SecretAdminFloatingButton() {
     <div
       style={{
         position: "fixed",
-        right: 14,
-        bottom: 64,
+        right: 20,
+        bottom: 130,
         zIndex: 4150,
       }}
     >
