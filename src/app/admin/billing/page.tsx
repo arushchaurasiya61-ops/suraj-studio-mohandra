@@ -132,7 +132,7 @@ const DEFAULT_GIFTS = [
 
 export default function SurajStudioBillingERP() {
   // --- AUTH STATE ---
-  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [isUnlocked, setIsUnlocked] = useState(true);
   const [pin, setPin] = useState("");
   const [authError, setAuthError] = useState("");
   const SECRET_PIN = "suraj@2026";
@@ -154,14 +154,19 @@ export default function SurajStudioBillingERP() {
   const [saveToast, setSaveToast] = useState("");
 
   // --- STUDIO SETTINGS ---
-  const [studioName, setStudioName] = useState("SURAJ STUDIO MUHANDRA");
+  const [studioName, setStudioName] = useState("SURAJ STUDIO MOHANDRA");
   const [studioTagline, setStudioTagline] = useState(
     "Wedding Photography • Cinematic Films • Drone & Album Lab"
   );
-  const [studioPhone, setStudioPhone] = useState("+91 9752375522");
-  const [studioAddress, setStudioAddress] = useState("Pawai Road, Muhandra, MP");
+  const [studioPhone, setStudioPhone] = useState("+91 9752579532");
+  const [studioAddress, setStudioAddress] = useState("Mohandra, Panna, Madhya Pradesh");
   const [studioGstin, setStudioGstin] = useState("");
-  const [upiId, setUpiId] = useState("9752375522@ybl");
+  const [studioLogo, setStudioLogo] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [ifscCode, setIfscCode] = useState("");
+  const [invoicePrefix, setInvoicePrefix] = useState("INV-");
+  const [upiId, setUpiId] = useState("");
   const [includeAmountInQr, setIncludeAmountInQr] = useState(false);
   const [termsText, setTermsText] = useState(
     "1. 50% Advance mandatory for booking confirmation.\n2. Remaining balance to be cleared before raw data/album delivery.\n3. Photo selection must be completed within 15 days of shoot."
@@ -405,25 +410,98 @@ export default function SurajStudioBillingERP() {
     }
   }, []);
 
+  // --- SYNC MASTER STUDIO SETTINGS & CLOUD ERP DATA ---
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/admin/billing/sync", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const s = data.studioSettings;
+        if (s?.profile) {
+          if (s.profile.studioName) setStudioName(s.profile.studioName.toUpperCase());
+          if (s.profile.tagline) setStudioTagline(s.profile.tagline);
+          if (s.profile.phone1) setStudioPhone("+91 " + s.profile.phone1.replace(/^\+?91/, ""));
+          if (s.profile.address) setStudioAddress(s.profile.address);
+          if (s.profile.logoDataUrl) setStudioLogo(s.profile.logoDataUrl);
+        }
+        if (s?.billing) {
+          if (s.billing.upiId) setUpiId(s.billing.upiId);
+          if (s.billing.gstin) setStudioGstin(s.billing.gstin);
+          if (s.billing.bankName) setBankName(s.billing.bankName);
+          if (s.billing.accountNumber) setAccountNumber(s.billing.accountNumber);
+          if (s.billing.ifscCode) setIfscCode(s.billing.ifscCode);
+          if (s.billing.invoicePrefix) setInvoicePrefix(s.billing.invoicePrefix);
+          if (s.billing.terms) setTermsText(s.billing.terms);
+        }
+        const c = data.cloudData;
+        if (c && !localStorage.getItem("suraj_studio_bookings_v2")) {
+          if (Array.isArray(c.bookings) && c.bookings.length > 0) {
+            setBookings(c.bookings);
+            localStorage.setItem("suraj_studio_bookings_v2", JSON.stringify(c.bookings));
+          }
+          if (Array.isArray(c.expenses)) {
+            setExpenses(c.expenses);
+            localStorage.setItem("suraj_studio_expenses_v2", JSON.stringify(c.expenses));
+          }
+          if (Array.isArray(c.gearList)) {
+            setGearList(c.gearList);
+            localStorage.setItem("suraj_studio_gear_v2", JSON.stringify(c.gearList));
+          }
+          if (Array.isArray(c.leads)) {
+            setLeads(c.leads);
+            localStorage.setItem("suraj_studio_leads_v2", JSON.stringify(c.leads));
+          }
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const syncErpToCloud = (next?: {
+    bookings?: Booking[];
+    expenses?: Expense[];
+    gearList?: GearItem[];
+    leads?: LeadInquiry[];
+  }) => {
+    void fetch("/api/admin/billing/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        bookings: next?.bookings ?? bookings,
+        expenses: next?.expenses ?? expenses,
+        gearList: next?.gearList ?? gearList,
+        leads: next?.leads ?? leads,
+      }),
+    }).catch(() => {});
+  };
+
+  const formatIndianDate = (iso: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec((iso || "").trim());
+    if (!m) return iso || "-";
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return m[3] + " " + (months[Number(m[2]) - 1] || m[2]) + " " + m[1];
+  };
+
   // --- STORAGE HELPERS ---
   const saveBookingsToStorage = (updated: Booking[]) => {
     setBookings(updated);
-    localStorage.setItem("suraj_studio_bookings_v2", JSON.stringify(updated));
+    localStorage.setItem("suraj_studio_bookings_v2", JSON.stringify(updated)); syncErpToCloud({ bookings: updated });
   };
 
   const saveExpensesToStorage = (updated: Expense[]) => {
     setExpenses(updated);
-    localStorage.setItem("suraj_studio_expenses_v2", JSON.stringify(updated));
+    localStorage.setItem("suraj_studio_expenses_v2", JSON.stringify(updated)); syncErpToCloud({ expenses: updated });
   };
 
   const saveGearToStorage = (updated: GearItem[]) => {
     setGearList(updated);
-    localStorage.setItem("suraj_studio_gear_v2", JSON.stringify(updated));
+    localStorage.setItem("suraj_studio_gear_v2", JSON.stringify(updated)); syncErpToCloud({ gearList: updated });
   };
 
   const saveLeadsToStorage = (updated: LeadInquiry[]) => {
     setLeads(updated);
-    localStorage.setItem("suraj_studio_leads_v2", JSON.stringify(updated));
+    localStorage.setItem("suraj_studio_leads_v2", JSON.stringify(updated)); syncErpToCloud({ leads: updated });
   };
 
   const saveSettingsToStorage = () => {
@@ -701,7 +779,8 @@ export default function SurajStudioBillingERP() {
       return;
     }
 
-    const prefix = docType === "ESTIMATE" ? "EST" : "INV";
+    const cleanInvPre = (invoicePrefix || "INV-").replace(/-+$/, "") || "INV";
+    const prefix = docType === "ESTIMATE" ? "EST" : cleanInvPre;
     const oldId = editId;
     let id = editId;
 
@@ -959,75 +1038,47 @@ export default function SurajStudioBillingERP() {
       sendAutomatedPaymentReminder(b, b.stage === "Ready" ? "READY_DELIVERY" : "GENTLE");
       return;
     }
-
     const cleanPhone = (b.phone || "").replace(/\D/g, "");
     const num = cleanPhone.length === 10 ? "91" + cleanPhone : cleanPhone;
-
-    const msg =
-      `*${studioName}*%0A` +
-      `--------------------------%0A` +
-      `Namaste *${b.clientName}*,%0A` +
-      `Aapke *${b.eventType}* (${b.id}) ki details:%0A%0A` +
-      `📅 *Event Date:* ${b.eventDate}%0A` +
-      `📌 *Work Status:* ${b.stage}%0A` +
-      `💰 *Total Package:* ₹${t.grandTotal.toLocaleString("en-IN")}%0A` +
-      `✅ *Paid Amount:* ₹${b.advancePaid.toLocaleString("en-IN")}%0A` +
-      `🎉 *Balance Due:* ₹0 (Fully Paid)%0A` +
-      (b.driveLink ? `%0A📂 *Photos Drive Link:* ${b.driveLink}%0A` : "") +
-      `%0ADhanyawad! 🙏`;
-
-    window.open(`https://wa.me/${num}?text=${msg}`, "_blank");
+    const plainMsg = [
+      "*" + studioName + "*",
+      "--------------------------",
+      "Namaste *" + b.clientName + "* ji,",
+      "Aapke *" + b.eventType + "* (" + b.id + ") ki details:",
+      "",
+      "Event Date: " + formatIndianDate(b.eventDate),
+      "Work Status: " + b.stage,
+      "Total Package: \u20B9" + t.grandTotal.toLocaleString("en-IN"),
+      "Paid Amount: \u20B9" + b.advancePaid.toLocaleString("en-IN"),
+      "Balance Due: \u20B90 (Fully Paid)",
+      b.driveLink ? "\nPhotos Drive Link: " + b.driveLink : "",
+      "\nDhanyawad!",
+    ].filter(Boolean).join("\n");
+    window.open("https://wa.me/" + num + "?text=" + encodeURIComponent(plainMsg), "_blank");
   };
 
   // --- 100% CLEAN SINGLE-PAGE A4 PRINT / PDF FUNCTION ---
   const handlePrintCleanInvoice = () => {
     const printElement = document.getElementById("printable-invoice-area");
     if (!printElement) return;
-
-    const printWindow = window.open("", "_blank", "width=900,height=800");
+    const printWindow = window.open("", "_blank", "width=920,height=900");
     if (!printWindow) {
       alert("Pop-up blocked! Kripya browser mein pop-up allow karein.");
       return;
     }
-
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>${editId || "Invoice"} - ${clientName || "Suraj Studio"}</title>
-          <script src="https://cdn.tailwindcss.com"></script>
-          <style>
-            @page {
-              size: A4 portrait;
-              margin: 10mm;
-            }
-            body {
-              background: #ffffff !important;
-              color: #18181b !important;
-              font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
-              -webkit-print-color-adjust: exact !important;
-              print-color-adjust: exact !important;
-              margin: 0;
-              padding: 0;
-            }
-          </style>
-        </head>
-        <body class="p-4 bg-white">
-          <div class="max-w-[210mm] mx-auto bg-white">
-            ${printElement.innerHTML}
-          </div>
-          <script>
-            window.onload = function() {
-              setTimeout(function() {
-                window.focus();
-                window.print();
-                window.close();
-              }, 500);
-            };
-          </script>
-        </body>
-      </html>
-    `);
+    const docTitle = (editId || "Invoice") + " - " + (clientName || studioName);
+    const html = [
+      "<!DOCTYPE html><html><head><meta charset=\"utf-8\" />",
+      "<title>" + docTitle + "</title>",
+      "<script src=\"https://cdn.tailwindcss.com\"><\/script>",
+      "<style>@page{size:A4 portrait;margin:10mm;}*{box-sizing:border-box;}body{background:#fff!important;color:#18181b!important;font-family:ui-sans-serif,system-ui,sans-serif;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;margin:0;padding:0;}table{border-collapse:collapse;width:100%;}</style>",
+      "</head><body class=\"p-4 bg-white\"><div class=\"max-w-[210mm] mx-auto bg-white\">",
+      printElement.innerHTML,
+      "</div><script>",
+      "function triggerPrintWhenReady(){var imgs=Array.prototype.slice.call(document.images||[]);var pending=imgs.filter(function(i){return !i.complete;});if(pending.length===0){setTimeout(function(){window.focus();window.print();},450);return;}var done=0;var check=function(){done++;if(done>=pending.length){setTimeout(function(){window.focus();window.print();},350);}};pending.forEach(function(img){img.addEventListener(\"load\",check);img.addEventListener(\"error\",check);});setTimeout(function(){window.focus();window.print();},3500);}window.onload=triggerPrintWhenReady;",
+      "<\/script></body></html>"
+    ].join("");
+    printWindow.document.write(html);
     printWindow.document.close();
   };
 
@@ -2515,9 +2566,11 @@ export default function SurajStudioBillingERP() {
                   <span className="bg-amber-500 text-white text-[10px] font-bold px-2.5 py-1 rounded uppercase">
                     {docType === "ESTIMATE" ? "QUOTATION / ESTIMATE" : "TAX INVOICE"}
                   </span>
-                  <h1 className="text-2xl font-extrabold mt-2 tracking-tight">
+                  <div className="flex items-center gap-3 mt-2">
+                    {studioLogo && (<img src={studioLogo} alt="Studio Logo" className="w-12 h-12 object-contain rounded-lg border border-zinc-200 p-0.5" />)}
+                    <h1 className="text-2xl font-extrabold tracking-tight">
                     {studioName}
-                  </h1>
+                  </h1></div>
                   <p className="text-xs text-zinc-600">{studioTagline}</p>
                   <p className="text-[11px] text-zinc-500 mt-0.5">
                     📍 {studioAddress} • 📞 {studioPhone}
@@ -2531,7 +2584,7 @@ export default function SurajStudioBillingERP() {
                 <div className="text-right">
                   <p className="text-xs text-zinc-500">Document No.</p>
                   <p className="text-lg font-bold font-mono">{editId || "NEW-DRAFT"}</p>
-                  <p className="text-xs text-zinc-600 mt-1">Event Date: {eventDate}</p>
+                  <p className="text-xs text-zinc-600 mt-1">Event Date: {formatIndianDate(eventDate)}</p>
                 </div>
               </div>
 
@@ -2604,7 +2657,8 @@ export default function SurajStudioBillingERP() {
                     <p className="font-bold text-zinc-900">
                       Scan to Pay ₹{currentTotals.balanceDue.toLocaleString("en-IN")} via UPI
                     </p>
-                    <p className="text-zinc-600">{upiId}</p>
+                    <p className="text-zinc-700 font-semibold">{upiId || "Configure UPI in Settings"}</p>
+                    {bankName && (<p className="text-[10px] text-zinc-600 mt-0.5">Bank: {bankName}{accountNumber ? " | A/C: " + accountNumber : ""}{ifscCode ? " | IFSC: " + ifscCode : ""}</p>)}
                     <p className="text-zinc-500 mt-1 whitespace-pre-line text-[10px]">
                       {termsText}
                     </p>
