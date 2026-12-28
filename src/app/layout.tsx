@@ -1,6 +1,10 @@
 import { CustomerAccountBar } from "@/components/CustomerAccountBar";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { PublicLayoutChrome } from "@/components/PublicLayoutChrome";
+import {
+  SecretAdminFloatingButton,
+  SecretAdminTapArea,
+} from "@/components/SecretAdminUnlock";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
@@ -109,15 +113,17 @@ export default function RootLayout({
               <WhatsAppButton />
               <footer className="footer">
                 <div className="container">
-                  <div className="logo">
-                    SURAJ <b>STUDIO</b> MOHANDRA
-                  </div>
-                  <p className="muted">
-                    Mohandra, Madhya Pradesh {"\u2022"} 9752579532 {"\u2022"} 9131590791
-                  </p>
-                  <small className="muted">
-                    {"\u00A9"} 2026 Suraj Studio Mohandra. All Rights Reserved.
-                  </small>
+                  <SecretAdminTapArea>
+                    <div className="logo">
+                      SURAJ <b>STUDIO</b> MOHANDRA
+                    </div>
+                    <p className="muted">
+                      Mohandra, Madhya Pradesh {"\u2022"} 9752579532 {"\u2022"} 9131590791
+                    </p>
+                    <small className="muted">
+                      {"\u00A9"} 2026 Suraj Studio Mohandra. All Rights Reserved.
+                    </small>
+                  </SecretAdminTapArea>
                 </div>
               </footer>
             </>
@@ -131,6 +137,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
         <PwaInstallPrompt />
+        <SecretAdminFloatingButton />
         <CustomerAccountBar />
       </body>
     </html>

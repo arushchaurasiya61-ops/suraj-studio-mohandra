@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin-session";
+import {
+  LockAdminButtonControl,
+  MarkAdminUnlocked,
+} from "@/components/SecretAdminUnlock";
 
 export const metadata = {
   title: "Admin",
@@ -46,6 +50,7 @@ export default async function AdminLayout({
 
   return (
     <div className="admin-shell">
+      <MarkAdminUnlocked />
       <aside className="sidebar glass gold">
         <div className="logo">
           SS <b>ADMIN</b>
@@ -75,6 +80,8 @@ export default async function AdminLayout({
             {x}
           </Link>
         ))}
+        <hr style={{ borderColor: "rgba(255,255,255,.08)", margin: "14px 0 4px" }} />
+        <LockAdminButtonControl />
       </aside>
       <main className="admin-main">{children}</main>
     </div>

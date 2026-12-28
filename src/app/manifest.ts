@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Suraj Studio Mohandra",
     short_name: "Suraj Studio",
     description:
-      "Wedding Photography, Client Galleries, AI Selfie Photo Finder, 3D Flipbooks, Photo Frames & Live Order Tracking — Suraj Studio Mohandra.",
+      "Wedding Photography, Client Galleries, AI Selfie Photo Finder, 3D Flipbooks, Photo Frames & Live Order Tracking - Suraj Studio Mohandra.",
     start_url: "/",
     scope: "/",
     display: "standalone",
@@ -49,12 +49,6 @@ export default function manifest(): MetadataRoute.Manifest {
         name: "Track Album Order",
         short_name: "Track",
         url: "/track",
-        icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
-      },
-      {
-        name: "Studio Admin",
-        short_name: "Admin",
-        url: "/admin",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }],
       },
     ],

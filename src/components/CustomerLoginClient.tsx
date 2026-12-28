@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { SecretAdminTapArea } from "@/components/SecretAdminUnlock";
 import {
   Eye,
   EyeOff,
@@ -122,6 +123,7 @@ export function CustomerLoginClient({
         }}
       >
         {/* Studio Header */}
+        <SecretAdminTapArea>
         <div style={{ textAlign: "center", display: "grid", gap: 8, justifyItems: "center" }}>
           {logoDataUrl ? (
             <img
@@ -174,6 +176,7 @@ export function CustomerLoginClient({
             </p>
           </div>
         </div>
+        </SecretAdminTapArea>
 
         {/* Mode Switch Tabs */}
         <div
@@ -394,13 +397,9 @@ export function CustomerLoginClient({
             <ShieldCheck size={13} color="#facc15" /> {studioAddress || "Mohandra, Panna, MP"}
           </div>
 
-          <div style={{ display: "flex", justifyContent: "center", gap: 12, fontSize: 11 }}>
+          <div style={{ display: "flex", justifyContent: "center", fontSize: 11 }}>
             <Link href="/" className="muted" style={{ textDecoration: "underline" }}>
               Back to Home
-            </Link>
-            <span className="muted">|</span>
-            <Link href="/admin/login" className="muted" style={{ textDecoration: "underline" }}>
-              Studio Admin Login
             </Link>
           </div>
         </div>
