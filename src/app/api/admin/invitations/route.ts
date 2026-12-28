@@ -125,6 +125,7 @@ export async function POST(req: Request) {
       whatsappNumber: (body.whatsappNumber || "").trim(),
       guestListPin: (body.guestListPin || "2027").trim(),
       couplePhotoUrl: (body.couplePhotoUrl || "").trim(),
+      ganeshImageUrl: (body.ganeshImageUrl || "").trim(),
       preWeddingPhotos: Array.isArray(body.preWeddingPhotos)
         ? body.preWeddingPhotos
         : [],

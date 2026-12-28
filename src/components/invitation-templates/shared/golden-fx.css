@@ -1,0 +1,94 @@
+@import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,500;1,600&family=Great+Vibes&display=swap");
+
+@keyframes ssmGoldFoilSweep {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes ssmSparkleTwinkle {
+  0%, 100% { opacity: 0.15; transform: scale(0.6) translateY(0px); }
+  50% { opacity: 1; transform: scale(1.25) translateY(-8px); }
+}
+
+@keyframes ssmPetalDrift {
+  0% { transform: translateY(-10vh) rotate(0deg) translateX(0); opacity: 0.95; }
+  50% { transform: translateY(48vh) rotate(165deg) translateX(22px); opacity: 0.88; }
+  100% { transform: translateY(108vh) rotate(330deg) translateX(-16px); opacity: 0; }
+}
+
+@keyframes ssmSheerVeilLift {
+  0% { transform: translateY(0%); opacity: 0.96; }
+  100% { transform: translateY(-108%); opacity: 0; }
+}
+
+@keyframes ssmBowBreathe {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 8px 18px rgba(212,164,78,0.35)); }
+  50% { transform: scale(1.05); filter: drop-shadow(0 12px 28px rgba(246,211,115,0.65)); }
+}
+
+@keyframes ssmHeartTrace {
+  0% { stroke-dashoffset: 150; opacity: 0.15; }
+  30% { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes ssmBounceCue {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(6px); }
+}
+
+.ssm-gold-foil-text {
+  background: linear-gradient(
+    115deg,
+    #8f6218 0%,
+    #d4a44e 24%,
+    #fff4c2 48%,
+    #c8922d 72%,
+    #8f6218 100%
+  );
+  background-size: 240% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ssmGoldFoilSweep 4.8s linear infinite;
+}
+
+.ssm-gold-shimmer-border {
+  position: relative;
+}
+
+.ssm-gold-shimmer-border::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: linear-gradient(
+    120deg,
+    rgba(212, 164, 78, 0.35),
+    rgba(255, 244, 194, 0.95),
+    rgba(198, 146, 45, 0.45),
+    rgba(255, 244, 194, 0.9)
+  );
+  background-size: 260% 260%;
+  animation: ssmGoldFoilSweep 5.5s ease infinite;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.ssm-gold-divider {
+  height: 1.5px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    #c8922d 25%,
+    #fff2be 50%,
+    #c8922d 75%,
+    transparent 100%
+  );
+  background-size: 200% auto;
+  animation: ssmGoldFoilSweep 4s linear infinite;
+}

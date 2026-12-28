@@ -1,4 +1,9 @@
 export type InvitationTemplateStyle =
+  | "zardozi-curtain"
+  | "royal-scroll"
+  | "jharokha-palace"
+  | "wax-envelope"
+  | "shahi-darbar"
   | "royal-scroll-story"
   | "royal-silk-curtain";
 
@@ -73,6 +78,7 @@ export interface InvitationRecord {
   whatsappNumber: string;
   guestListPin: string;
   couplePhotoUrl: string;
+  ganeshImageUrl?: string;
   preWeddingPhotos?: string[];
   musicUrl: string;
   rsvpEnabled: boolean;

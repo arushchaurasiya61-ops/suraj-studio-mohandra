@@ -98,6 +98,10 @@ export async function PATCH(
         typeof body.couplePhotoUrl === "string"
           ? body.couplePhotoUrl.trim()
           : current.couplePhotoUrl,
+      ganeshImageUrl:
+        typeof body.ganeshImageUrl === "string"
+          ? body.ganeshImageUrl.trim()
+          : current.ganeshImageUrl || "",
       preWeddingPhotos: Array.isArray(body.preWeddingPhotos)
         ? body.preWeddingPhotos
         : current.preWeddingPhotos || [],

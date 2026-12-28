@@ -39,6 +39,7 @@ import {
 import { generateLuxuryQrCard } from "@/lib/qr-card-generator";
 import type { FlipbookGlobalBranding } from "@/lib/flipbook-types";
 import { InviteRenderer } from "@/components/InviteRenderer";
+import { INVITATION_TEMPLATE_CATALOG } from "@/components/invitation-templates/registry";
 
 const MONTHS = [
   { v: "01", l: "Jan" }, { v: "02", l: "Feb" }, { v: "03", l: "Mar" },
@@ -198,7 +199,7 @@ export function InvitationsAdmin({
   const [newBride, setNewBride] = useState("");
   const [newDate, setNewDate] = useState(new Date().toISOString().slice(0, 10));
   const [newVenue, setNewVenue] = useState("");
-  const [newStyle, setNewStyle] = useState<InvitationTemplateStyle>("royal-scroll-story");
+  const [newStyle, setNewStyle] = useState<InvitationTemplateStyle>("zardozi-curtain");
   const [newTheme, setNewTheme] = useState<InvitationThemeId>("parchment-botanical");
   const [creating, setCreating] = useState(false);
 
@@ -325,15 +326,15 @@ export function InvitationsAdmin({
     }
   }
 
-  async function handleUploadAsset(file: File | undefined, kind: "photo" | "music") {
+  async function handleUploadAsset(file: File | undefined, kind: "photo" | "music" | "ganesh") {
     if (!file || !editing) return;
     setErrorMsg("");
-    setUploading(kind === "photo" ? "Uploading couple photo..." : "Uploading music...");
+    setUploading(kind === "ganesh" ? "Uploading Traditional Ganesh PNG..." : kind === "photo" ? "Uploading couple photo..." : "Uploading music...");
     try {
       let uploadFile: File = file;
-      if (kind === "photo") {
+      if (kind === "photo" || kind === "ganesh") {
         const blob = await optimizeUploadImage(file);
-        uploadFile = new File([blob], "couple.webp", { type: "image/webp" });
+        uploadFile = new File([blob], `${kind}.webp`, { type: "image/webp" });
       } else if (file.size > 4.2 * 1024 * 1024) {
         throw new Error("MP3 file 4MB se chhoti rakhein.");
       }
@@ -350,9 +351,11 @@ export function InvitationsAdmin({
       if (!res.ok) throw new Error(data.error || "Upload failed");
 
       const next: InvitationRecord =
-        kind === "photo"
-          ? { ...editing, couplePhotoUrl: data.url }
-          : { ...editing, musicUrl: data.url };
+        kind === "ganesh"
+          ? { ...editing, ganeshImageUrl: data.url }
+          : kind === "photo"
+            ? { ...editing, couplePhotoUrl: data.url }
+            : { ...editing, musicUrl: data.url };
       setEditing(next);
       await handleSave(
         next,
@@ -662,49 +665,47 @@ export function InvitationsAdmin({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="glass gold p-4 rounded-xl space-y-3.5">
               <h3 className="text-xs uppercase tracking-wider text-amber-300 font-semibold">
-                Choose Interactive Card Layout (2 Viral Designs)
+                Choose Template Design (5 Separate Interactive Templates)
               </h3>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setEditing({ ...editing, templateStyle: "royal-scroll-story" })
-                  }
-                  className={`p-3 rounded-xl border text-left transition ${
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {INVITATION_TEMPLATE_CATALOG.map((tpl) => {
+                  const normalizedCurrent =
                     editing.templateStyle === "royal-scroll-story"
-                      ? "border-amber-400 bg-amber-500/15 ring-1 ring-amber-400"
-                      : "border-white/15 bg-black/40 hover:border-white/30"
-                  }`}
-                >
-                  <div className="text-xs font-bold text-amber-200">
-                    Royal Scroll Story (New Viral)
-                  </div>
-                  <div className="text-[11px] muted mt-1">
-                    Ganesh Lotus + Unrolling Scroll + Dress Code Swatches + Pre-Wedding +
-                    Wishes Wall + Guest Photo Album
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setEditing({ ...editing, templateStyle: "royal-silk-curtain" })
-                  }
-                  className={`p-3 rounded-xl border text-left transition ${
-                    (editing.templateStyle || "royal-silk-curtain") === "royal-silk-curtain"
-                      ? "border-amber-400 bg-amber-500/15 ring-1 ring-amber-400"
-                      : "border-white/15 bg-black/40 hover:border-white/30"
-                  }`}
-                >
-                  <div className="text-xs font-bold text-amber-200">
-                    Silk Curtain & Double Doors
-                  </div>
-                  <div className="text-[11px] muted mt-1">
-                    Tap-to-Untie Satin Bow Curtain + Ganesh Reveal + Palace Arch + Double
-                    Doors + Embroidery Hoop Calendar
-                  </div>
-                </button>
+                      ? "royal-scroll"
+                      : editing.templateStyle === "royal-silk-curtain"
+                        ? "zardozi-curtain"
+                        : editing.templateStyle || "zardozi-curtain";
+                  const active = normalizedCurrent === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() =>
+                        setEditing({
+                          ...editing,
+                          templateStyle: tpl.id,
+                          theme: tpl.defaultTheme,
+                        })
+                      }
+                      className={`p-2.5 rounded-xl border text-left transition ${
+                        active
+                          ? "border-amber-400 bg-amber-500/15 ring-1 ring-amber-400"
+                          : "border-white/15 bg-black/40 hover:border-white/30"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-amber-200 truncate">
+                          {tpl.name}
+                        </span>
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 shrink-0">
+                          {tpl.badge}
+                        </span>
+                      </div>
+                      <div className="text-[10px] muted mt-1 line-clamp-2">{tpl.tagline}</div>
+                    </button>
+                  );
+                })}
               </div>
 
               <h3 className="text-xs uppercase tracking-wider text-amber-300 font-semibold pt-1">
@@ -819,6 +820,17 @@ export function InvitationsAdmin({
                     accept="image/*"
                     className="hidden"
                     onChange={(e) => void handleUploadAsset(e.target.files?.[0], "photo")}
+                  />
+                </label>
+
+                <label className="cursor-pointer flex items-center gap-1.5 rounded-lg border border-amber-400/45 text-amber-200 hover:bg-amber-500/10 px-3 py-1.5 text-xs">
+                  <Upload className="w-3.5 h-3.5" />
+                  {editing.ganeshImageUrl ? "Change Ganesh PNG" : "Upload Traditional Ganesh PNG"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => void handleUploadAsset(e.target.files?.[0], "ganesh")}
                   />
                 </label>
 
@@ -1431,9 +1443,7 @@ export function InvitationsAdmin({
                   style={{ background: themeCfg.envelopeBg }}
                 >
                   <div className="text-[10px] tracking-[0.2em] uppercase text-amber-200">
-                    {inv.templateStyle === "royal-scroll-story"
-                      ? "Royal Scroll Story"
-                      : "Silk Curtain & Doors"}{" "}
+                    {INVITATION_TEMPLATE_CATALOG.find((t) => t.id === (inv.templateStyle === "royal-scroll-story" ? "royal-scroll" : inv.templateStyle === "royal-silk-curtain" ? "zardozi-curtain" : inv.templateStyle))?.name || "Royal Invitation"}{" "}
                     • {themeCfg.name}
                   </div>
                   <div className="text-lg font-bold text-white mt-1.5 flex items-center justify-center gap-1.5">
@@ -1516,41 +1526,30 @@ export function InvitationsAdmin({
             </div>
 
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewStyle("royal-scroll-story");
-                    setNewTheme("parchment-botanical");
-                  }}
-                  className={`p-2.5 rounded-xl border text-left text-xs ${
-                    newStyle === "royal-scroll-story"
-                      ? "border-amber-400 bg-amber-500/20 text-white font-semibold"
-                      : "border-white/15 text-neutral-300"
-                  }`}
-                >
-                  Royal Scroll Story
-                  <div className="text-[10px] muted font-normal mt-0.5">
-                    Scroll + Swatches + Guest Album
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewStyle("royal-silk-curtain");
-                    setNewTheme("lavender-peacock");
-                  }}
-                  className={`p-2.5 rounded-xl border text-left text-xs ${
-                    newStyle === "royal-silk-curtain"
-                      ? "border-amber-400 bg-amber-500/20 text-white font-semibold"
-                      : "border-white/15 text-neutral-300"
-                  }`}
-                >
-                  Silk Curtain & Doors
-                  <div className="text-[10px] muted font-normal mt-0.5">
-                    Bow Curtain + Hoop Calendar
-                  </div>
-                </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                {INVITATION_TEMPLATE_CATALOG.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => {
+                      setNewStyle(tpl.id);
+                      setNewTheme(tpl.defaultTheme);
+                    }}
+                    className={`p-2.5 rounded-xl border text-left text-xs ${
+                      newStyle === tpl.id
+                        ? "border-amber-400 bg-amber-500/20 text-white font-semibold"
+                        : "border-white/15 text-neutral-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate">{tpl.name}</span>
+                      <span className="text-[9px] text-amber-300">{tpl.badge}</span>
+                    </div>
+                    <div className="text-[10px] muted font-normal mt-0.5 line-clamp-1">
+                      {tpl.tagline}
+                    </div>
+                  </button>
+                ))}
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
