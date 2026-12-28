@@ -29,7 +29,22 @@ type E = {
   allowGallerySharing: boolean;
   allowOptimizedDownload: boolean;
   passwordProtected: boolean;
+  quotaLimit?: number;
+  extraPhotoRate?: number;
+  studioName?: string;
+  studioWhatsapp?: string;
 };
+
+type FilterMode = "all" | "selected" | "unselected" | "favorites";
+
+const QUICK_PHOTO_NOTES = [
+  "Front Cover",
+  "Back Cover",
+  "Extra Retouching",
+  "Remove Background Object",
+  "8x12 Frame Print",
+  "12x18 Print",
+];
 
 const INITIAL_BATCH_SIZE = 24;
 const LOAD_MORE_STEP = 24;
@@ -52,7 +67,23 @@ export function GalleryClient({
   const [loadedPhotos, setLoadedPhotos] = useState<Record<string, boolean>>({});
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
-  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const [filterMode, setFilterMode] = useState<FilterMode>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [coverIds, setCoverIds] = useState<string[]>([]);
+  const [photoNotes, setPhotoNotes] = useState<Record<string, string>>({});
+  const [clientRemarks, setClientRemarks] = useState("");
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const [lastSavedLabel, setLastSavedLabel] = useState("");
+  const [noteModalPhoto, setNoteModalPhoto] = useState<P | null>(null);
+  const [noteDraftText, setNoteDraftText] = useState("");
+  const [submittedReceipt, setSubmittedReceipt] = useState<{
+    id: string;
+    count: number;
+    covers: number;
+    notesCount: number;
+    extraCount: number;
+  } | null>(null);
+  const showFavoritesOnly = filterMode === "favorites";
   const [showGalleryInfo, setShowGalleryInfo] = useState(false);
   const [slideshowActive, setSlideshowActive] = useState(false);
   const [showAlbumSelection, setShowAlbumSelection] = useState(false);
@@ -77,17 +108,160 @@ export function GalleryClient({
     return map;
   }, [photos]);
 
-  const visiblePhotos = useMemo(() => {
-    if (!showFavoritesOnly) {
-      return photos;
-    }
-    return photos.filter((photo) => favoriteSet.has(photo.id));
-  }, [photos, favoriteSet, showFavoritesOnly]);
+  const coverSet = useMemo(() => new Set(coverIds), [coverIds]);
+  const quotaLimit = event.quotaLimit && event.quotaLimit > 0 ? event.quotaLimit : 200;
+  const extraPhotoRate = typeof event.extraPhotoRate === "number" ? event.extraPhotoRate : 50;
+  const extraCount = Math.max(0, count - quotaLimit);
+  const extraCharge = extraCount * extraPhotoRate;
+  const quotaPercent = Math.min(100, Math.round((count / Math.max(1, quotaLimit)) * 100));
+  const notesCount = useMemo(
+    () => Object.values(photoNotes).filter((v) => v && v.trim().length > 0).length,
+    [photoNotes]
+  );
 
-  // Jab filter badle toh batch count wapas 24 par reset karein
+  // Restore saved draft automatically on mount
+  useEffect(() => {
+    const draftKey = `ssm_album_draft_${event.id}`;
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          selected?: string[];
+          coverIds?: string[];
+          photoNotes?: Record<string, string>;
+          albumClientName?: string;
+          albumPhone?: string;
+          clientRemarks?: string;
+          savedAt?: string;
+        };
+        const validIds = new Set(photos.map((p) => p.id));
+        const restoredSelected = Array.isArray(parsed.selected)
+          ? parsed.selected.filter((id) => validIds.has(id))
+          : [];
+        const restoredCovers = Array.isArray(parsed.coverIds)
+          ? parsed.coverIds.filter((id) => validIds.has(id))
+          : [];
+        const restoredNotes: Record<string, string> = {};
+        if (parsed.photoNotes && typeof parsed.photoNotes === "object") {
+          for (const [k, v] of Object.entries(parsed.photoNotes)) {
+            if (validIds.has(k) && typeof v === "string" && v.trim()) {
+              restoredNotes[k] = v;
+            }
+          }
+        }
+        if (restoredSelected.length > 0) setSelected(restoredSelected);
+        if (restoredCovers.length > 0) setCoverIds(restoredCovers);
+        if (Object.keys(restoredNotes).length > 0) setPhotoNotes(restoredNotes);
+        if (parsed.albumClientName) setAlbumClientName(parsed.albumClientName);
+        if (parsed.albumPhone) setAlbumPhone(parsed.albumPhone);
+        if (parsed.clientRemarks) setClientRemarks(parsed.clientRemarks);
+        if (restoredSelected.length > 0) {
+          setLastSavedLabel("Restored");
+          setMessage(`Draft restored: ${restoredSelected.length} photo(s) safe hain.`);
+        }
+      }
+    } catch {
+      // ignore corrupted draft
+    } finally {
+      setDraftHydrated(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event.id]);
+
+  // Auto-save draft whenever selection, covers, notes, or form inputs change
+  useEffect(() => {
+    if (!draftHydrated) return;
+    const draftKey = `ssm_album_draft_${event.id}`;
+    try {
+      const payload = {
+        selected,
+        coverIds,
+        photoNotes,
+        albumClientName,
+        albumPhone,
+        clientRemarks,
+        savedAt: new Date().toISOString(),
+      };
+      localStorage.setItem(draftKey, JSON.stringify(payload));
+      if (selected.length > 0 || coverIds.length > 0 || Object.keys(photoNotes).length > 0) {
+        const nowTime = new Date().toLocaleTimeString("en-IN", {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        setLastSavedLabel(`Saved ${nowTime}`);
+      } else {
+        setLastSavedLabel("");
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [
+    draftHydrated,
+    event.id,
+    selected,
+    coverIds,
+    photoNotes,
+    albumClientName,
+    albumPhone,
+    clientRemarks,
+  ]);
+
+  function toggleCover(photoId: string) {
+    setCoverIds((prev) => {
+      const exists = prev.includes(photoId);
+      if (exists) return prev.filter((id) => id !== photoId);
+      return [...prev, photoId];
+    });
+    // Ensure cover-tagged photo is also selected
+    setSelected((prev) => (prev.includes(photoId) ? prev : [...prev, photoId]));
+  }
+
+  function openPhotoNoteModal(photo: P) {
+    setNoteModalPhoto(photo);
+    setNoteDraftText(photoNotes[photo.id] || "");
+  }
+
+  function savePhotoNoteModal() {
+    if (!noteModalPhoto) return;
+    const trimmed = noteDraftText.trim();
+    setPhotoNotes((prev) => {
+      const next = { ...prev };
+      if (trimmed) {
+        next[noteModalPhoto.id] = trimmed;
+      } else {
+        delete next[noteModalPhoto.id];
+      }
+      return next;
+    });
+    if (trimmed) {
+      setSelected((prev) =>
+        prev.includes(noteModalPhoto.id) ? prev : [...prev, noteModalPhoto.id]
+      );
+      setMessage(`Note saved for ${noteModalPhoto.fileName}`);
+    }
+    setNoteModalPhoto(null);
+  }
+
+  const visiblePhotos = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return photos.filter((photo, idx) => {
+      if (filterMode === "favorites" && !favoriteSet.has(photo.id)) return false;
+      if (filterMode === "selected" && !selectedSet.has(photo.id)) return false;
+      if (filterMode === "unselected" && selectedSet.has(photo.id)) return false;
+      if (q) {
+        const numTag = `#${idx + 1}`;
+        const matchesName = photo.fileName.toLowerCase().includes(q);
+        const matchesNum = numTag.includes(q) || String(idx + 1) === q;
+        if (!matchesName && !matchesNum) return false;
+      }
+      return true;
+    });
+  }, [photos, favoriteSet, selectedSet, filterMode, searchQuery]);
+
+  // Jab filter ya search badle toh batch count wapas 24 par reset karein
   useEffect(() => {
     setRenderedCount(INITIAL_BATCH_SIZE);
-  }, [showFavoritesOnly, event.id]);
+  }, [filterMode, searchQuery, event.id]);
 
   // Sirf utni hi photos DOM mein banayein jitni abhi tak scroll hui hain
   const displayedPhotos = useMemo(
@@ -388,71 +562,60 @@ export function GalleryClient({
   }
 
   async function submitAlbumSelection() {
-    const clientName = albumClientName.trim();
-    const phone = albumPhone.trim();
-
-    if (clientName.length < 2) {
-      setMessage("Please enter the client name.");
+    if (selected.length === 0) {
+      setMessage("Please select at least 1 photo before submitting.");
       return;
     }
-
-    if (phone.length < 8) {
+    if (albumClientName.trim().length < 2) {
+      setMessage("Please enter your name.");
+      return;
+    }
+    if (albumPhone.trim().length < 8) {
       setMessage("Please enter a valid phone number.");
       return;
     }
 
-    if (selected.length === 0) {
-      setMessage("Select at least one photo for the album.");
-      return;
-    }
-
-    if (selected.length > 500) {
-      setMessage("You can submit a maximum of 500 photos.");
-      return;
-    }
-
     setAlbumSubmitting(true);
-    setMessage("Submitting album selection...");
-
     try {
       const response = await fetch("/api/album-selections", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           eventId: event.id,
-          clientName,
-          phone,
+          clientName: albumClientName.trim(),
+          phone: albumPhone.trim(),
           photoIds: selected,
+          coverIds,
+          photoNotes,
+          clientRemarks: clientRemarks.trim(),
+          quotaLimit,
+          extraPhotoRate,
         }),
       });
 
-      const text = await response.text();
-      let data: any = {};
-
-      try {
-        data = text ? JSON.parse(text) : {};
-      } catch {
-        throw new Error(
-          `Album API returned invalid response (${response.status})`
-        );
-      }
-
+      const data = (await response.json().catch(() => ({}))) as {
+        id?: string;
+        error?: string;
+      };
       if (!response.ok) {
         throw new Error(data.error || "Unable to submit album selection.");
       }
 
-      setMessage(
-        `Album selection submitted successfully (${selected.length} photo${
-          selected.length !== 1 ? "s" : ""
-        }).`
-      );
-      setShowAlbumSelection(false);
-      setSelected([]);
+      setSubmittedReceipt({
+        id: String(data.id || ""),
+        count: selected.length,
+        covers: coverIds.filter((id) => selected.includes(id)).length,
+        notesCount: Object.entries(photoNotes).filter(
+          ([pid, val]) => selected.includes(pid) && val.trim().length > 0
+        ).length,
+        extraCount: Math.max(0, selected.length - quotaLimit),
+      });
+      setMessage(`Album selection submitted (${selected.length} photos)!`);
     } catch (error) {
       setMessage(
         error instanceof Error
           ? error.message
-          : "Unable to submit album selection."
+          : "Could not submit album selection."
       );
     } finally {
       setAlbumSubmitting(false);
@@ -778,35 +941,180 @@ export function GalleryClient({
           </div>
         </header>
 
-        {/* GALLERY FILTER */}
+        {/* GALLERY FILTER & CAMTOM QUOTA STICKY BAR */}
         {photos.length > 0 && (
           <div
             className="glass gold card"
             style={{
-              padding: 12,
+              position: "sticky",
+              top: 10,
+              zIndex: 400,
+              padding: "12px 14px",
               marginBottom: 18,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              flexWrap: "wrap",
+              display: "grid",
+              gap: 10,
+              backdropFilter: "blur(18px)",
+              background: "rgba(12, 10, 7, 0.88)",
             }}
           >
-            <div>
-              <strong>Gallery Filter</strong>
-              <div className="muted">
-                Loaded {displayedPhotos.length} of {visiblePhotos.length} photo
-                {visiblePhotos.length !== 1 ? "s" : ""}
+            {/* Top Row: Quota Progress + Auto-Save Status */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <strong style={{ color: extraCount > 0 ? "#fbbf24" : "#fff" }}>
+                  Selected: {count} / {quotaLimit}
+                </strong>
+
+                {extraCount > 0 ? (
+                  <span
+                    style={{
+                      fontSize: 12,
+                      padding: "2px 9px",
+                      borderRadius: 999,
+                      background: "rgba(245,158,11,0.22)",
+                      border: "1px solid rgba(245,158,11,0.55)",
+                      color: "#fde68a",
+                      fontWeight: 600,
+                    }}
+                  >
+                    +{extraCount} Extra{extraPhotoRate > 0 ? ` (Est. \u20B9${extraCharge.toLocaleString("en-IN")})` : ""}
+                  </span>
+                ) : (
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    {Math.max(0, quotaLimit - count)} remaining in package
+                  </span>
+                )}
+
+                {coverIds.length > 0 && (
+                  <span
+                    style={{
+                      fontSize: 11,
+                      padding: "2px 8px",
+                      borderRadius: 999,
+                      background: "rgba(212,175,55,0.2)",
+                      color: "#facc15",
+                    }}
+                  >
+                    {"\u2605"} {coverIds.length} Cover
+                  </span>
+                )}
+
+                {notesCount > 0 && (
+                  <span
+                    style={{
+                      fontSize: 11,
+                      padding: "2px 8px",
+                      borderRadius: 999,
+                      background: "rgba(56,189,248,0.18)",
+                      color: "#7dd3fc",
+                    }}
+                  >
+                    {notesCount} Note{notesCount !== 1 ? "s" : ""}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                {lastSavedLabel && (
+                  <span style={{ fontSize: 11, color: "#4ade80" }}>
+                    {"\u2713"} Draft {lastSavedLabel}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={count === 0}
+                  onClick={() => {
+                    setSubmittedReceipt(null);
+                    setShowAlbumSelection(true);
+                  }}
+                  style={{ padding: "7px 14px", fontSize: 13 }}
+                >
+                  Submit Selection ({count})
+                </button>
               </div>
             </div>
 
-            <button
-              type="button"
-              className={showFavoritesOnly ? "btn btn-primary" : "btn btn-ghost"}
-              onClick={() => setShowFavoritesOnly((current) => !current)}
+            {/* Quota Progress Track */}
+            <div
+              style={{
+                height: 6,
+                borderRadius: 999,
+                background: "rgba(255,255,255,0.10)",
+                overflow: "hidden",
+              }}
             >
-              {showFavoritesOnly ? "♥ Favorites Only" : "♡ Show Favorites"}
-            </button>
+              <div
+                style={{
+                  width: `${quotaPercent}%`,
+                  height: "100%",
+                  background:
+                    extraCount > 0
+                      ? "linear-gradient(90deg, #f59e0b, #ef4444)"
+                      : count >= quotaLimit
+                        ? "linear-gradient(90deg, #10b981, #34d399)"
+                        : "linear-gradient(90deg, #ca8a04, #facc15)",
+                  transition: "width 0.25s ease",
+                }}
+              />
+            </div>
+
+            {/* Bottom Row: 4 Filter Tabs + Search Input */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {(
+                  [
+                    ["all", `All (${photos.length})`],
+                    ["selected", `Selected (${count})`],
+                    ["unselected", `Unselected (${Math.max(0, photos.length - count)})`],
+                    ["favorites", `Favorites (${favorites.length})`],
+                  ] as [FilterMode, string][]
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={filterMode === mode ? "btn btn-primary" : "btn btn-ghost"}
+                    onClick={() => setFilterMode(mode)}
+                    style={{ padding: "6px 12px", fontSize: 12 }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search #number or filename..."
+                style={{
+                  minWidth: 180,
+                  maxWidth: 240,
+                  flex: "1 1 180px",
+                  padding: "6px 10px",
+                  borderRadius: 10,
+                  border: "1px solid rgba(255,255,255,0.16)",
+                  background: "rgba(0,0,0,0.45)",
+                  color: "#fff",
+                  fontSize: 12,
+                }}
+              />
+            </div>
           </div>
         )}
 
@@ -814,12 +1122,24 @@ export function GalleryClient({
           <div className="glass gold card" style={{ padding: 24 }}>
             <p className="muted">No photos are available in this gallery yet.</p>
           </div>
-        ) : showFavoritesOnly && visiblePhotos.length === 0 ? (
+        ) : visiblePhotos.length === 0 ? (
           <div
             className="glass gold card"
             style={{ padding: 24, marginBottom: 18 }}
           >
-            <p className="muted">No favorite photos yet.</p>
+            <p className="muted" style={{ marginBottom: 10 }}>
+              No photos match this filter.
+            </p>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                setFilterMode("all");
+                setSearchQuery("");
+              }}
+            >
+              Show All Photos
+            </button>
           </div>
         ) : (
           <>
@@ -1010,8 +1330,64 @@ export function GalleryClient({
                         backdropFilter: "blur(12px)",
                       }}
                     >
-                      {active ? "✓" : "+"}
+                      {active ? "\u2713" : "+"}
                     </button>
+
+                    {/* Cover Star & Note Action Chips */}
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: 10,
+                        bottom: 34,
+                        display: "flex",
+                        gap: 6,
+                        zIndex: 5,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        title="Mark as Album Cover Photo"
+                        onClick={() => toggleCover(photo.id)}
+                        style={{
+                          padding: "3px 8px",
+                          borderRadius: 999,
+                          border: coverSet.has(photo.id)
+                            ? "1px solid #facc15"
+                            : "1px solid rgba(255,255,255,0.28)",
+                          background: coverSet.has(photo.id)
+                            ? "#facc15"
+                            : "rgba(0,0,0,0.62)",
+                          color: coverSet.has(photo.id) ? "#000" : "#fff",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {coverSet.has(photo.id) ? "\u2605 Cover" : "\u2606 Cover"}
+                      </button>
+
+                      <button
+                        type="button"
+                        title={photoNotes[photo.id] || "Add note for studio"}
+                        onClick={() => openPhotoNoteModal(photo)}
+                        style={{
+                          padding: "3px 8px",
+                          borderRadius: 999,
+                          border: photoNotes[photo.id]
+                            ? "1px solid #38bdf8"
+                            : "1px solid rgba(255,255,255,0.28)",
+                          background: photoNotes[photo.id]
+                            ? "rgba(14,165,233,0.85)"
+                            : "rgba(0,0,0,0.62)",
+                          color: "#fff",
+                          fontSize: 11,
+                          fontWeight: 600,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {photoNotes[photo.id] ? "Note \u2713" : "+ Note"}
+                      </button>
+                    </div>
                   </article>
                 );
               })}
@@ -1177,6 +1553,30 @@ export function GalleryClient({
 
                 <button
                   type="button"
+                  className={selectedSet.has(viewerPhoto.id) ? "btn btn-primary" : "btn btn-ghost"}
+                  onClick={() => toggle(viewerPhoto.id)}
+                >
+                  {selectedSet.has(viewerPhoto.id) ? "\u2713 Selected" : "+ Select"}
+                </button>
+
+                <button
+                  type="button"
+                  className={coverSet.has(viewerPhoto.id) ? "btn btn-primary" : "btn btn-ghost"}
+                  onClick={() => toggleCover(viewerPhoto.id)}
+                >
+                  {coverSet.has(viewerPhoto.id) ? "\u2605 Cover" : "\u2606 Cover"}
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => openPhotoNoteModal(viewerPhoto)}
+                >
+                  {photoNotes[viewerPhoto.id] ? "Edit Note" : "+ Note"}
+                </button>
+
+                <button
+                  type="button"
                   className="btn btn-ghost"
                   onClick={() => void toggleFavorite(viewerPhoto.id)}
                 >
@@ -1278,7 +1678,7 @@ export function GalleryClient({
               type="button"
               className="btn btn-ghost"
               disabled={!count}
-              onClick={() => setSelected([])}
+              onClick={() => { if (window.confirm(`Clear all ${count} selected photos?`)) { setSelected([]); setCoverIds([]); setPhotoNotes({}); } }}
             >
               Clear ({count})
             </button>
@@ -1479,7 +1879,7 @@ export function GalleryClient({
               position: "fixed",
               inset: 0,
               zIndex: 4600,
-              background: "rgba(0,0,0,.82)",
+              background: "rgba(0,0,0,.84)",
               backdropFilter: "blur(16px)",
               display: "grid",
               placeItems: "center",
@@ -1502,14 +1902,16 @@ export function GalleryClient({
                   justifyContent: "space-between",
                   alignItems: "center",
                   gap: 12,
-                  marginBottom: 20,
+                  marginBottom: 18,
                 }}
               >
                 <div>
                   <p className="gold-text" style={{ marginBottom: 6 }}>
                     Album Selection
                   </p>
-                  <h2 style={{ margin: 0 }}>Submit Selected Photos</h2>
+                  <h2 style={{ margin: 0 }}>
+                    {submittedReceipt ? "Selection Submitted!" : "Submit Selected Photos"}
+                  </h2>
                 </div>
 
                 <button
@@ -1518,98 +1920,301 @@ export function GalleryClient({
                   disabled={albumSubmitting}
                   onClick={() => setShowAlbumSelection(false)}
                 >
-                  ✕ Close
+                  {"\u2715"} Close
                 </button>
               </div>
 
-              <div className="glass" style={{ padding: 14, marginBottom: 14 }}>
-                <strong>{selected.length}</strong>{" "}
-                <span className="muted">
-                  photo{selected.length !== 1 ? "s" : ""} selected for album
-                </span>
-              </div>
-
-              <div style={{ display: "grid", gap: 14 }}>
-                <label style={{ display: "grid", gap: 7 }}>
-                  <span>Client Name</span>
-                  <input
-                    type="text"
-                    value={albumClientName}
-                    disabled={albumSubmitting}
-                    maxLength={120}
-                    autoComplete="name"
-                    onChange={(e) => setAlbumClientName(e.target.value)}
-                    placeholder="Enter client name"
+              {submittedReceipt ? (
+                <div style={{ display: "grid", gap: 14 }}>
+                  <div
                     className="glass"
                     style={{
-                      width: "100%",
-                      minHeight: 46,
-                      border: "1px solid rgba(255,255,255,.14)",
-                      borderRadius: 12,
-                      padding: "10px 12px",
-                      color: "inherit",
+                      padding: 16,
+                      borderRadius: 14,
+                      border: "1px solid rgba(52,211,153,0.45)",
+                      background: "rgba(16,185,129,0.12)",
                     }}
-                  />
-                </label>
+                  >
+                    <strong style={{ color: "#6ee7b7", fontSize: 16 }}>
+                      {"\u2713"} Thank you, {albumClientName}!
+                    </strong>
+                    <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>
+                      Aapki <strong>{submittedReceipt.count} photos</strong> (
+                      {submittedReceipt.covers} Cover, {submittedReceipt.notesCount} Photo Notes)
+                      studio ko successfully bhej di gayi hain.
+                    </p>
+                  </div>
 
-                <label style={{ display: "grid", gap: 7 }}>
-                  <span>Phone Number</span>
-                  <input
-                    type="tel"
-                    value={albumPhone}
-                    disabled={albumSubmitting}
-                    maxLength={20}
-                    autoComplete="tel"
-                    inputMode="tel"
-                    onChange={(e) => setAlbumPhone(e.target.value)}
-                    placeholder="Enter phone number"
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <a
+                      className="btn btn-primary"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={`https://wa.me/${(event.studioWhatsapp || "919752579532").replace(/\D/g, "")}?text=${encodeURIComponent(
+                        `Namaste ${event.studioName || "Suraj Studio Mohandra"}! Maine *${event.eventName}* ke liye *${submittedReceipt.count} photos* (${submittedReceipt.covers} cover) album selection mein submit kar di hain.\nName: ${albumClientName}\nPhone: ${albumPhone}${
+                          clientRemarks.trim() ? `\nNote: ${clientRemarks.trim()}` : ""
+                        }`
+                      )}`}
+                    >
+                      Notify Studio on WhatsApp
+                    </a>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => setShowAlbumSelection(false)}
+                    >
+                      Back to Gallery
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Quota & Tags Summary */}
+                  <div
                     className="glass"
                     style={{
-                      width: "100%",
-                      minHeight: 46,
-                      border: "1px solid rgba(255,255,255,.14)",
-                      borderRadius: 12,
-                      padding: "10px 12px",
-                      color: "inherit",
+                      padding: 14,
+                      marginBottom: 14,
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
+                      gap: 10,
                     }}
-                  />
-                </label>
-              </div>
+                  >
+                    <div>
+                      <small className="muted">Selected</small>
+                      <div style={{ fontSize: 18, fontWeight: 800 }}>
+                        {selected.length} / {quotaLimit}
+                      </div>
+                    </div>
+                    <div>
+                      <small className="muted">Cover Tagged</small>
+                      <div style={{ fontSize: 18, fontWeight: 700, color: "#facc15" }}>
+                        {coverIds.filter((id) => selectedSet.has(id)).length}
+                      </div>
+                    </div>
+                    <div>
+                      <small className="muted">Photo Notes</small>
+                      <div style={{ fontSize: 18, fontWeight: 700, color: "#7dd3fc" }}>
+                        {notesCount}
+                      </div>
+                    </div>
+                    {extraCount > 0 && (
+                      <div>
+                        <small className="muted">Extra Estimate</small>
+                        <div style={{ fontSize: 16, fontWeight: 700, color: "#fbbf24" }}>
+                          +{extraCount} (\u20B9{extraCharge.toLocaleString("en-IN")})
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
-              <p className="muted" style={{ marginTop: 14, marginBottom: 18 }}>
-                After submission, this selection will be sent to the studio for
-                album processing.
-              </p>
+                  <div style={{ display: "grid", gap: 14 }}>
+                    <label style={{ display: "grid", gap: 7 }}>
+                      <span>Client Name *</span>
+                      <input
+                        type="text"
+                        value={albumClientName}
+                        disabled={albumSubmitting}
+                        maxLength={120}
+                        autoComplete="name"
+                        onChange={(e) => setAlbumClientName(e.target.value)}
+                        placeholder="Enter client name"
+                        className="glass"
+                        style={{
+                          width: "100%",
+                          minHeight: 44,
+                          border: "1px solid rgba(255,255,255,.14)",
+                          borderRadius: 12,
+                          padding: "10px 12px",
+                          color: "inherit",
+                        }}
+                      />
+                    </label>
 
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  gap: 8,
-                  flexWrap: "wrap",
-                }}
-              >
+                    <label style={{ display: "grid", gap: 7 }}>
+                      <span>WhatsApp / Phone Number *</span>
+                      <input
+                        type="tel"
+                        value={albumPhone}
+                        disabled={albumSubmitting}
+                        maxLength={20}
+                        autoComplete="tel"
+                        inputMode="tel"
+                        onChange={(e) => setAlbumPhone(e.target.value)}
+                        placeholder="Enter 10-digit mobile number"
+                        className="glass"
+                        style={{
+                          width: "100%",
+                          minHeight: 44,
+                          border: "1px solid rgba(255,255,255,.14)",
+                          borderRadius: 12,
+                          padding: "10px 12px",
+                          color: "inherit",
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: "grid", gap: 7 }}>
+                      <span>Overall Album Note / Instructions (Optional)</span>
+                      <textarea
+                        rows={3}
+                        value={clientRemarks}
+                        disabled={albumSubmitting}
+                        maxLength={1000}
+                        onChange={(e) => setClientRemarks(e.target.value)}
+                        placeholder="e.g. Front cover par couple name spelling, glossy sheets, ya koi special instruction..."
+                        className="glass"
+                        style={{
+                          width: "100%",
+                          border: "1px solid rgba(255,255,255,.14)",
+                          borderRadius: 12,
+                          padding: "10px 12px",
+                          color: "inherit",
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  <p className="muted" style={{ marginTop: 12, marginBottom: 16, fontSize: 13 }}>
+                    Aapki selection, Cover photos aur saare photo notes seedha studio dashboard par
+                    album designing ke liye chale jayenge.
+                  </p>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "flex-end",
+                      gap: 8,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={albumSubmitting}
+                      onClick={() => setShowAlbumSelection(false)}
+                    >
+                      Cancel
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={albumSubmitting || selected.length === 0}
+                      onClick={() => void submitAlbumSelection()}
+                    >
+                      {albumSubmitting
+                        ? "Submitting..."
+                        : `Submit ${selected.length} Photo${
+                            selected.length !== 1 ? "s" : ""
+                          }`}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* PER-PHOTO NOTE & COVER MODAL */}
+        {noteModalPhoto && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Photo note"
+            onClick={() => setNoteModalPhoto(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 5500,
+              background: "rgba(0,0,0,.85)",
+              backdropFilter: "blur(14px)",
+              display: "grid",
+              placeItems: "center",
+              padding: 20,
+            }}
+          >
+            <div
+              className="glass gold card"
+              onClick={(e) => e.stopPropagation()}
+              style={{ width: "min(480px, 100%)", padding: 20, display: "grid", gap: 12 }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <p className="gold-text" style={{ margin: 0, fontSize: 12 }}>
+                    Photo Note / Retouch Request
+                  </p>
+                  <strong style={{ fontSize: 14 }}>{noteModalPhoto.fileName}</strong>
+                </div>
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  disabled={albumSubmitting}
-                  onClick={() => setShowAlbumSelection(false)}
+                  onClick={() => setNoteModalPhoto(null)}
                 >
-                  Cancel
+                  {"\u2715"}
                 </button>
+              </div>
 
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {QUICK_PHOTO_NOTES.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ padding: "4px 10px", fontSize: 11 }}
+                    onClick={() =>
+                      setNoteDraftText((prev) =>
+                        prev.trim() ? `${prev.trim()}, ${chip}` : chip
+                      )
+                    }
+                  >
+                    + {chip}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={3}
+                value={noteDraftText}
+                maxLength={300}
+                onChange={(e) => setNoteDraftText(e.target.value)}
+                placeholder="Is photo ke liye koi note likhein (e.g. Front cover, background clean karna hai)..."
+                className="glass"
+                style={{
+                  width: "100%",
+                  border: "1px solid rgba(255,255,255,.18)",
+                  borderRadius: 12,
+                  padding: 10,
+                  color: "inherit",
+                  fontSize: 13,
+                }}
+              />
+
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                 <button
                   type="button"
-                  className="btn btn-primary"
-                  disabled={albumSubmitting || selected.length === 0}
-                  onClick={() => void submitAlbumSelection()}
+                  className={coverSet.has(noteModalPhoto.id) ? "btn btn-primary" : "btn btn-ghost"}
+                  onClick={() => toggleCover(noteModalPhoto.id)}
+                  style={{ fontSize: 12 }}
                 >
-                  {albumSubmitting
-                    ? "Submitting..."
-                    : `Submit ${selected.length} Photo${
-                        selected.length !== 1 ? "s" : ""
-                      }`}
+                  {coverSet.has(noteModalPhoto.id) ? "\u2605 Marked as Cover" : "\u2606 Mark as Cover"}
                 </button>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setNoteModalPhoto(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={savePhotoNoteModal}
+                  >
+                    Save Note
+                  </button>
+                </div>
               </div>
             </div>
           </div>

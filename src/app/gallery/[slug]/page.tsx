@@ -1,9 +1,13 @@
 import { notFound } from "next/navigation";
-
 import { db } from "@/lib/supabase";
 import { GalleryClient } from "@/components/GalleryClient";
 import { GalleryPassword } from "@/components/GalleryPassword";
 import { hasGalleryAccess } from "@/lib/gallery-access";
+import {
+  STUDIO_SETTINGS_KEY,
+  mergeStudioSettings,
+  type StudioSettingsData,
+} from "@/lib/studio-settings";
 
 export const metadata = {
   robots: {
@@ -23,16 +27,20 @@ export default async function EventGallery({
 }) {
   const { slug } = await params;
 
-  const { data: event, error } = await db()
-    .from("events")
-    .select("*")
-    .eq("slug", slug)
-    .maybeSingle();
+  const [eventRes, settingsRes] = await Promise.all([
+    db().from("events").select("*").eq("slug", slug).maybeSingle(),
+    db()
+      .from("settings")
+      .select("value")
+      .eq("key", STUDIO_SETTINGS_KEY)
+      .maybeSingle(),
+  ]);
 
-  if (error) {
-    throw new Error(error.message);
+  if (eventRes.error) {
+    throw new Error(eventRes.error.message);
   }
 
+  const event = eventRes.data;
   if (!event) {
     notFound();
   }
@@ -45,14 +53,8 @@ export default async function EventGallery({
     return (
       <main className="section">
         <div className="container">
-          <div
-            className="glass gold card"
-            style={{
-              padding: 24,
-            }}
-          >
+          <div className="glass gold card" style={{ padding: 24 }}>
             <h1>This gallery is no longer available.</h1>
-
             <p className="muted">
               The access period for this gallery has expired.
             </p>
@@ -63,12 +65,7 @@ export default async function EventGallery({
   }
 
   // Password access check
-  if (
-    !(await hasGalleryAccess(
-      event.id,
-      event.password_protected === true
-    ))
-  ) {
+  if (!(await hasGalleryAccess(event.id, event.password_protected === true))) {
     return (
       <main className="section">
         <div className="container">
@@ -78,8 +75,12 @@ export default async function EventGallery({
     );
   }
 
-  // Load ALL active photos (1148+ ya kitni bhi photos hon) using batch range
-  const allPhotos: any[] = [];
+  const studioSettings = mergeStudioSettings(
+    (settingsRes.data?.value as Partial<StudioSettingsData>) || null
+  );
+
+  // Load ALL active photos using batch range
+  const allPhotos: Record<string, unknown>[] = [];
   const batchSize = 1000;
   let from = 0;
 
@@ -89,9 +90,7 @@ export default async function EventGallery({
       .select("id,public_photo_code,file_name")
       .eq("event_id", event.id)
       .eq("active", true)
-      .order("created_at", {
-        ascending: false,
-      })
+      .order("created_at", { ascending: false })
       .range(from, from + batchSize - 1);
 
     if (photoError) {
@@ -102,7 +101,7 @@ export default async function EventGallery({
       break;
     }
 
-    allPhotos.push(...batch);
+    allPhotos.push(...(batch as Record<string, unknown>[]));
 
     if (batch.length < batchSize) {
       break;
@@ -114,25 +113,32 @@ export default async function EventGallery({
   return (
     <GalleryClient
       event={{
-        id: event.id,
-        eventName: event.event_name || "Event Gallery",
-        eventCode: event.event_code || "",
-        brideName: event.bride_name || "",
-        groomName: event.groom_name || "",
-        clientName: event.client_name || "",
-        eventDate: event.event_date || "",
-        eventType: event.event_type || "",
-        location: event.location || "",
-        description: event.description || "",
+        id: String(event.id),
+        eventName: String(event.event_name || "Event Gallery"),
+        eventCode: String(event.event_code || ""),
+        brideName: String(event.bride_name || ""),
+        groomName: String(event.groom_name || ""),
+        clientName: String(event.client_name || ""),
+        eventDate: String(event.event_date || ""),
+        eventType: String(event.event_type || ""),
+        location: String(event.location || ""),
+        description: String(event.description || ""),
         allowPhotoSharing: event.allow_photo_sharing !== false,
         allowGallerySharing: event.allow_gallery_sharing !== false,
         allowOptimizedDownload: event.allow_optimized_download === true,
         passwordProtected: event.password_protected === true,
+        quotaLimit: studioSettings.galleryDefaults.defaultAlbumLimit || 200,
+        extraPhotoRate: studioSettings.galleryDefaults.defaultExtraPhotoRate ?? 50,
+        studioName: studioSettings.profile.studioName || "Suraj Studio Mohandra",
+        studioWhatsapp:
+          studioSettings.profile.whatsapp ||
+          studioSettings.profile.phone1 ||
+          "919752579532",
       }}
-      photos={allPhotos.map((photo: any) => ({
-        id: photo.id,
-        publicPhotoCode: photo.public_photo_code || photo.id,
-        fileName: photo.file_name || "Photo",
+      photos={allPhotos.map((photo) => ({
+        id: String(photo.id),
+        publicPhotoCode: String(photo.public_photo_code || photo.id),
+        fileName: String(photo.file_name || "Photo"),
       }))}
     />
   );
