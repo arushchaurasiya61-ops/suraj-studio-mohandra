@@ -1,14 +1,17 @@
 import { CustomerAccountBar } from "@/components/CustomerAccountBar";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
-import type { Metadata, Viewport } from 'next';
-import './globals.css';
-import { Navbar } from '@/components/Navbar';
-import { WhatsAppButton } from '@/components/WhatsAppButton';
+import { PublicLayoutChrome } from "@/components/PublicLayoutChrome";
+import type { Metadata, Viewport } from "next";
+import "./globals.css";
+import { Navbar } from "@/components/Navbar";
+import { WhatsAppButton } from "@/components/WhatsAppButton";
 
-const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://suraj-studio-mohandra.vercel.app';
-const defaultTitle = 'Suraj Studio Mohandra — Wedding Photography & Cinematic Films';
+const siteUrl =
+  process.env.NEXT_PUBLIC_APP_URL || "https://suraj-studio-mohandra.vercel.app";
+const defaultTitle =
+  "Suraj Studio Mohandra \u2014 Wedding Photography & Cinematic Films";
 const defaultDescription =
-  'Wedding photography, pre-wedding shoots, cinematic films, drone coverage and client galleries in Mohandra, Madhya Pradesh.';
+  "Wedding photography, pre-wedding shoots, cinematic films, drone coverage and client galleries in Mohandra, Madhya Pradesh.";
 
 export const viewport: Viewport = {
   themeColor: "#d4af37",
@@ -27,40 +30,40 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
     default: defaultTitle,
-    template: '%s | Suraj Studio Mohandra',
+    template: "%s | Suraj Studio Mohandra",
   },
   description: defaultDescription,
   keywords: [
-    'wedding photographer Mohandra',
-    'wedding photography Madhya Pradesh',
-    'pre-wedding shoot Mohandra',
-    'candid wedding photography',
-    'cinematic wedding films',
-    'wedding album design',
-    'Suraj Studio Mohandra',
+    "wedding photographer Mohandra",
+    "wedding photography Madhya Pradesh",
+    "pre-wedding shoot Mohandra",
+    "candid wedding photography",
+    "cinematic wedding films",
+    "wedding album design",
+    "Suraj Studio Mohandra",
   ],
   alternates: {
-    canonical: '/',
+    canonical: "/",
   },
   openGraph: {
     title: defaultTitle,
-    description: 'Capturing Moments. Creating Memories. ' + defaultDescription,
-    type: 'website',
+    description: "Capturing Moments. Creating Memories. " + defaultDescription,
+    type: "website",
     url: siteUrl,
-    siteName: 'Suraj Studio Mohandra',
-    locale: 'en_IN',
+    siteName: "Suraj Studio Mohandra",
+    locale: "en_IN",
     images: [
       {
-        url: '/images/home/hero-main.jpeg',
-        alt: 'Suraj Studio Mohandra — wedding photography and cinematic films',
+        url: "/images/home/hero-main.jpeg",
+        alt: "Suraj Studio Mohandra - wedding photography and cinematic films",
       },
     ],
   },
   twitter: {
-    card: 'summary_large_image',
+    card: "summary_large_image",
     title: defaultTitle,
     description: defaultDescription,
-    images: ['/images/home/hero-main.jpeg'],
+    images: ["/images/home/hero-main.jpeg"],
   },
   robots: {
     index: true,
@@ -69,50 +72,66 @@ export const metadata: Metadata = {
 };
 
 const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'LocalBusiness',
-  name: 'Suraj Studio Mohandra',
+  "@context": "https://schema.org",
+  "@type": "LocalBusiness",
+  name: "Suraj Studio Mohandra",
   description: defaultDescription,
   url: siteUrl,
   image: `${siteUrl}/images/home/hero-main.jpeg`,
-  telephone: ['+919752579532', '+919131590791'],
+  telephone: ["+919752579532", "+919131590791"],
   address: {
-    '@type': 'PostalAddress',
-    addressLocality: 'Mohandra',
-    addressRegion: 'Madhya Pradesh',
-    addressCountry: 'IN',
+    "@type": "PostalAddress",
+    addressLocality: "Mohandra",
+    addressRegion: "Madhya Pradesh",
+    addressCountry: "IN",
   },
-  areaServed: 'Madhya Pradesh, India',
+  areaServed: "Madhya Pradesh, India",
   sameAs: [
-    'https://instagram.com/suraj_studio__01',
-    'https://instagram.com/suraj_designes',
-    'https://www.facebook.com/share/1JjgtnKTtz/',
+    "https://instagram.com/suraj_studio__01",
+    "https://instagram.com/suraj_designes",
+    "https://www.facebook.com/share/1JjgtnKTtz/",
   ],
-  priceRange: 'Enquire for pricing',
+  priceRange: "Enquire for pricing",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="en">
       <body>
-        <Navbar />
-        {children}
-        <WhatsAppButton />
-        <footer className="footer">
-          <div className="container">
-            <div className="logo">
-              SURAJ <b>STUDIO</b> MOHANDRA
-            </div>
-            <p className="muted">Mohandra, Madhya Pradesh • 9752579532 • 9131590791</p>
-            <small className="muted">© 2026 Suraj Studio Mohandra. All Rights Reserved.</small>
-          </div>
-        </footer>
+        <PublicLayoutChrome
+          header={<Navbar />}
+          footer={
+            <>
+              <WhatsAppButton />
+              <footer className="footer">
+                <div className="container">
+                  <div className="logo">
+                    SURAJ <b>STUDIO</b> MOHANDRA
+                  </div>
+                  <p className="muted">
+                    Mohandra, Madhya Pradesh {"\u2022"} 9752579532 {"\u2022"} 9131590791
+                  </p>
+                  <small className="muted">
+                    {"\u00A9"} 2026 Suraj Studio Mohandra. All Rights Reserved.
+                  </small>
+                </div>
+              </footer>
+            </>
+          }
+        >
+          {children}
+        </PublicLayoutChrome>
+
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
-              <PwaInstallPrompt />
-              <CustomerAccountBar />
+        <PwaInstallPrompt />
+        <CustomerAccountBar />
       </body>
     </html>
   );
