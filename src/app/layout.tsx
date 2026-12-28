@@ -139,6 +139,7 @@ export default function RootLayout({
         <PwaInstallPrompt />
         <SecretAdminFloatingButton />
         <CustomerAccountBar />
+        <script dangerouslySetInnerHTML={{ __html: "if(\"serviceWorker\" in navigator){navigator.serviceWorker.register(\"/sw.js\",{scope:\"/\"}).catch(function(){});}" }} />
       </body>
     </html>
   );
