@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 const LINKS = [
-  { href: "/portfolio", label: "Portfolio" },
+  { href: "/", label: "Home" }, { href: "/portfolio", label: "Portfolio" },
   { href: "/packages", label: "Packages" },
   { href: "/services", label: "Services" }, { href: "/order-prints", label: "Products" },
   { href: "/gallery", label: "Client Gallery" },
