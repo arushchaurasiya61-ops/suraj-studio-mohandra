@@ -1,3 +1,4 @@
+import KeyboardFocusGuard from "../components/KeyboardFocusGuard";
 import { CustomerAccountBar } from "@/components/CustomerAccountBar";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { PublicLayoutChrome } from "@/components/PublicLayoutChrome";
@@ -140,6 +141,7 @@ export default function RootLayout({
         <SecretAdminFloatingButton />
         <CustomerAccountBar />
         <script dangerouslySetInnerHTML={{ __html: "if(\"serviceWorker\" in navigator){navigator.serviceWorker.register(\"/sw.js\",{scope:\"/\"}).catch(function(){});}" }} />
+              <KeyboardFocusGuard />
       </body>
     </html>
   );
