@@ -123,7 +123,7 @@ export default function StudioImage({
       )}
 
       {children ? (
-        <div style={{ position: "relative", zIndex: 2, height: "100%" }}>
+        <div style={{ position: "absolute", inset: 0, zIndex: 2, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
           {children}
         </div>
       ) : null}
