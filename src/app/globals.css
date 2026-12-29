@@ -413,4 +413,9 @@ main {
     transform: none !important;
   }
 }
+
+.btn-primary .studio-spinner {
+  border-color: rgba(11, 9, 5, 0.28);
+  border-top-color: currentColor;
+}
 /* === SURAJ STUDIO PASS 4 MOTION & STATES END === */
