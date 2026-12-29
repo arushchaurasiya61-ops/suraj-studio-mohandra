@@ -198,3 +198,68 @@ textarea:disabled {
   }
 }
 /* === SURAJ STUDIO MOBILE POLISH END === */
+
+/* === SURAJ STUDIO PASS 2 START === */
+:root {
+  /* Semantic Surface & Text Tokens (Prompt 02 - Dark Gold Studio Theme) */
+  --bg-canvas: #090806;
+  --bg-surface: #14110c;
+  --bg-elevated: #1d1810;
+  --text-primary: #f8f5ec;
+  --text-secondary: #b8b2a6;
+  --text-on-brand: #0b0905;
+  --border-subtle: rgba(212, 175, 55, 0.18);
+  --border-strong: rgba(212, 175, 55, 0.42);
+  --brand-gold: #facc15;
+  --brand-gold-deep: #ca8a04;
+  --status-success: #22c55e;
+  --status-warning: #f59e0b;
+  --status-error: #ef4444;
+
+  /* Consistent Radius Tokens (Prompt 05 & 08) */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+}
+
+/* Prompt 01: Balanced headings & clean navbar clearance (zero-specificity so existing classes stay safe) */
+:where(h1, h2, h3) {
+  text-wrap: balance;
+  scroll-margin-top: 88px;
+}
+
+:where(p) {
+  text-wrap: pretty;
+}
+
+:where(main > section:first-child) {
+  padding-top: max(16px, var(--space-4, 16px));
+}
+
+/* Prompt 08: Never stretch images; keep wedding portraits face-safe by default */
+:where(img) {
+  max-width: 100%;
+  height: auto;
+}
+
+:where(section img, article img) {
+  object-position: 50% 24%;
+}
+
+/* Reusable readable scrim for white text placed over bright/mixed wedding photos */
+.studio-photo-scrim {
+  background: linear-gradient(
+    to top,
+    rgba(9, 8, 6, 0.88) 0%,
+    rgba(9, 8, 6, 0.34) 45%,
+    rgba(9, 8, 6, 0.04) 100%
+  );
+}
+
+/* Clean flat section divider alternative to unnecessary nested cards (Prompt 05) */
+.studio-divider {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin-block: var(--space-6, 24px);
+}
+/* === SURAJ STUDIO PASS 2 END === */
