@@ -1,3 +1,4 @@
+import InteractionMotionGuard from "../components/InteractionMotionGuard";
 import KeyboardFocusGuard from "../components/KeyboardFocusGuard";
 import { CustomerAccountBar } from "@/components/CustomerAccountBar";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
@@ -142,6 +143,7 @@ export default function RootLayout({
         <CustomerAccountBar />
         <script dangerouslySetInnerHTML={{ __html: "if(\"serviceWorker\" in navigator){navigator.serviceWorker.register(\"/sw.js\",{scope:\"/\"}).catch(function(){});}" }} />
               <KeyboardFocusGuard />
+              <InteractionMotionGuard />
       </body>
     </html>
   );
